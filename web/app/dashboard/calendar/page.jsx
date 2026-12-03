@@ -23,7 +23,6 @@ import {
   XCircle,
   HelpCircle,
   Sparkles,
-  ListChecks,
 } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout";
 import { Card, Badge, Button, Select, Skeleton, EmptyState, ErrorState, Modal } from "@/components/ui";
@@ -42,6 +41,15 @@ import {
   localToUtc,
   isFacultyOrHodRoom,
 } from "@/lib/utils";
+
+const calendarLegend = [
+  ["My Booking", "bg-blue-600"],
+  ["Class / Lecture", "bg-sky-400"],
+  ["Event / Seminar", "bg-emerald-500"],
+  ["Holiday", "bg-amber-400"],
+  ["Maintenance", "bg-red-500"],
+  ["Other Booking", "bg-violet-400"],
+];
 
 function bookingColor(booking, user) {
   const owner = booking.user?._id ?? booking.user;
@@ -548,7 +556,6 @@ function CalendarView() {
     const dayBk = bookings.filter(overlapsDay);
     let bookedHours = 0;
     let availableHours = 0;
-    let firstAvailableHour = null;
     for (const h of hours) {
       const slotStartUtc = localToUtc(dateStr, `${String(h).padStart(2, "0")}:00`, facilityTz);
       const slotEndUtc = localToUtc(dateStr, `${String(h + 1).padStart(2, "0")}:00`, facilityTz);
@@ -557,7 +564,6 @@ function CalendarView() {
       if (hasTt || hasBk) bookedHours++;
       else if (!holiday && !isMaintenance && slotEndUtc.getTime() > nowMs) {
         availableHours++;
-        firstAvailableHour ??= h;
       }
     }
 
@@ -571,7 +577,6 @@ function CalendarView() {
       dayBk,
       bookedHours,
       availableHours,
-      firstAvailableHour,
       isFullyBooked: bookedHours >= 12,
       isPartiallyBooked: bookedHours > 0 && bookedHours < 12,
       isAllAvailable: bookedHours === 0 && !holiday && !isMaintenance && !isPastDay,
@@ -780,117 +785,57 @@ function CalendarView() {
           </div>
         )}
 
-        {/* Main Workspace: Left Toggleable 1..30 Mini-Calendar Panel + Middle 1..7 Weekly/Month/Day Grid */}
-        <div className="flex flex-col lg:flex-row items-start gap-4">
-          {calendarExpanded && target && createPortal(
-            <aside aria-label="Calendar tools" className="space-y-2 py-2">
-              <MiniMonth key={selectedDateStr} date={selectedDate} today={todayStr} onSelect={(day) => {
-                setSelectedDate(day);
-                setViewMode("day");
-                closeMobile();
-              }} />
+        {calendarExpanded && target && createPortal(
+          <aside aria-label="Calendar tools" className="py-2">
+            <MiniMonth key={selectedDateStr} date={selectedDate} today={todayStr} onSelect={(day) => {
+              setSelectedDate(day);
+              setViewMode("day");
+              closeMobile();
+            }} />
+          </aside>, target
+        )}
 
-              {/* Legend */}
-              <Card className="p-3.5 border border-border bg-surface shadow-xs">
-                <h3 className="text-xs font-bold text-foreground mb-2.5">Legend</h3>
-                <div className="grid grid-cols-2 gap-y-2 gap-x-2 text-[11px] text-muted">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-[#2563EB] shrink-0" />
-                    <span className="text-foreground/90">My Booking</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-sky-400 shrink-0" />
-                    <span className="text-foreground/90">Class / Lecture</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500 shrink-0" />
-                    <span className="text-foreground/90">Event / Seminar</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-amber-400 shrink-0" />
-                    <span className="text-foreground/90">Holiday</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-red-500 shrink-0" />
-                    <span className="text-foreground/90">Maintenance</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-violet-400 shrink-0" />
-                    <span className="text-foreground/90">Other Booking</span>
-                  </div>
+        <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs lg:flex lg:items-center lg:gap-5">
+          <section aria-label="Room availability" className="flex flex-wrap items-center gap-x-3 gap-y-2 lg:shrink-0">
+            <div>
+              <h2 className="text-xs font-semibold text-foreground">{activeResource?.code || "Facility"} Availability</h2>
+              <p className="text-xs text-muted">{selectedShortDateLabel}</p>
+            </div>
+            <div role="status">
+              {isLoadingResources || isLoading ? (
+                <p className="text-xs text-muted">Loading availability…</p>
+              ) : !activeResource || scheduleError ? (
+                <p className="text-xs text-muted">Availability unavailable</p>
+              ) : activeResource.status === "MAINTENANCE" ? (
+                <div className="flex items-center gap-2 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-500">
+                  <Wrench className="h-4 w-4 shrink-0" />
+                  <span>Under Maintenance</span>
                 </div>
-              </Card>
-
-              {/* 3. Active Resource Availability Card */}
-              <Card className="p-3.5 border border-border bg-surface shadow-xs">
-                <h3 className="text-xs font-bold text-foreground mb-2">
-                  {activeResource?.code || "Facility"} Availability{" "}
-                  <span className="font-normal text-muted">({selectedShortDateLabel})</span>
-                </h3>
-                {isLoadingResources || isLoading ? (
-                  <p role="status" className="text-xs text-muted">Loading availability…</p>
-                ) : !activeResource || scheduleError ? (
-                  <p role="status" className="text-xs text-muted">Availability unavailable</p>
-                ) : activeResource.status === "MAINTENANCE" ? (
-                  <div className="flex items-center gap-2 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-500">
-                    <Wrench className="h-4 w-4 shrink-0" />
-                    <span>Under Maintenance</span>
-                  </div>
-                ) : selectedAvail.holiday ? (
-                  <div className="flex items-center gap-2 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs font-semibold text-amber-600 dark:text-amber-300">
-                    <AlertTriangle className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{selectedAvail.holiday.name}</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                    <span>Available Slots: {selectedAvail.availableHours}</span>
-                  </div>
-                )}
-              </Card>
-
-              {/* 4. Quick Actions */}
-              <Card className="p-3.5 border border-border bg-surface shadow-xs">
-                <h3 className="text-xs font-bold text-foreground mb-2.5">Quick Actions</h3>
-                <div className="space-y-1.5">
-                  <button
-                    type="button"
-                    disabled={!activeResource || isLoading || scheduleError || selectedAvail.firstAvailableHour === null}
-                    onClick={() => {
-                      closeMobile();
-                      handleOpenBooking(selectedDate, selectedAvail.firstAvailableHour);
-                    }}
-                    className="w-full flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-surface-2 transition-colors disabled:opacity-50"
-                  >
-                    <span className="flex items-center gap-2">
-                      <CalendarIcon className="h-3.5 w-3.5 text-primary" />
-                      Book a Room
-                    </span>
-                    <ChevronRight className="h-3.5 w-3.5 text-muted" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeMobile();
-                      router.push("/dashboard/bookings");
-                    }}
-                    className="w-full flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-surface-2 transition-colors"
-                  >
-                    <span className="flex items-center gap-2">
-                      <ListChecks className="h-3.5 w-3.5 text-primary" />
-                      Manage Bookings
-                    </span>
-                    <ChevronRight className="h-3.5 w-3.5 text-muted" />
-                  </button>
+              ) : selectedAvail.holiday ? (
+                <div className="flex items-center gap-2 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs font-semibold text-amber-600 dark:text-amber-300">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{selectedAvail.holiday.name}</span>
                 </div>
-              </Card>
-            </aside>, target
-          )}
-
-          {/* Middle Calendar Grid Area */}
-          <div className="flex-1 min-w-0 w-full">
-
-        {/* Schedule Grid Area */}
+              ) : (
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-semibold text-foreground">
+                  {selectedAvail.availableHours > 0 && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />}
+                  <span>Available Slots: {selectedAvail.availableHours}</span>
+                </div>
+              )}
+            </div>
+          </section>
+          <section aria-label="Calendar legend" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+            <h2 className="text-xs font-semibold text-foreground">Legend</h2>
+            <ul className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-foreground">
+              {calendarLegend.map(([label, color]) => (
+                <li key={label} className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full", color)} />
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
         {isLoadingResources || (activeResource && isLoading && !isRefreshing) ? (
           <Card className="p-6 space-y-4">
             <div className="flex items-center justify-between">
@@ -1624,8 +1569,6 @@ function CalendarView() {
             )}
           </div>
         )}
-          </div>
-        </div>
 
         {/* Timetable Class Detail Modal */}
         <TimetableDetailModal
