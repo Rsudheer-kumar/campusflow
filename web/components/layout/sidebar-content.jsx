@@ -1,5 +1,8 @@
 "use client";
 import Link from "next/link";
+import { Fragment } from "react";
+import { usePathname } from "next/navigation";
+import { useCalendarSidebar } from "./calendar-sidebar-context";
 import { Menu } from "lucide-react";
 import { mainNavItems, bottomNavItems } from "@/lib/navigation";
 import { NavItem } from "./nav-item";
@@ -8,6 +11,8 @@ import { useAuth } from "@/lib/auth";
 
 export function SidebarContent({ onItemClick, onCloseDesktop, className }) {
   const { user } = useAuth();
+  const pathname = usePathname();
+  const { setMobileSlot, setDesktopSlot, setCalendarExpanded } = useCalendarSidebar();
   const filterItems = (items) => {
     return items.filter((item) => {
       if (item.enabled === false) return false;
@@ -54,9 +59,17 @@ export function SidebarContent({ onItemClick, onCloseDesktop, className }) {
 
       {/* Main Nav */}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Main Navigation">
-        {visibleMainItems.map((item) => (
-          <NavItem key={item.label} item={item} onClick={onItemClick} />
-        ))}
+        {visibleMainItems.map((item) => {
+          const calendar = item.href === "/dashboard/calendar";
+          return (
+            <Fragment key={item.href}>
+              <NavItem item={item} onClick={calendar ? () => setCalendarExpanded(true) : onItemClick} />
+              {calendar && pathname === item.href && (
+                <div ref={onItemClick ? setMobileSlot : setDesktopSlot} />
+              )}
+            </Fragment>
+          );
+        })}
       </nav>
 
       {/* Bottom Nav */}

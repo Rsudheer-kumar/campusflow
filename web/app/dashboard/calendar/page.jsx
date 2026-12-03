@@ -1,5 +1,8 @@
 "use client";
 import { useState, useEffect, useCallback, useMemo, Suspense, useRef } from "react";
+import { createPortal } from "react-dom";
+import { MiniMonth } from "@/components/calendar/mini-month";
+import { useCalendarSidebar } from "@/components/layout/calendar-sidebar-context";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   ChevronLeft,
@@ -40,6 +43,17 @@ import {
   isFacultyOrHodRoom,
 } from "@/lib/utils";
 
+function bookingColor(booking, user) {
+  const owner = booking.user?._id ?? booking.user;
+  return owner && owner === (user?._id ?? user?.id)
+    ? "bg-blue-600 border-blue-700 text-white"
+    : "bg-violet-500/15 border-violet-400/50 text-violet-950 dark:text-violet-100";
+}
+
+function isEvent(entry) {
+  return /\b(event|seminar)\b/i.test(entry.courseTitle);
+}
+
 function CalendarView() {
   const { user } = useAuth();
   const isAdmin = user?.roles?.includes("ADMIN") || user?.role === "ADMIN";
@@ -73,8 +87,7 @@ function CalendarView() {
     return qView === "day" || qView === "month" || qView === "week" ? qView : "week";
   });
 
-  // Left-side 1..30 mini-calendar drawer visibility (toggled by clicking the Calendar button on main toolbar)
-  const [isLeftDrawerOpen, setIsLeftDrawerOpen] = useState(false);
+  const { target, calendarExpanded, toggleCalendar, closeMobile } = useCalendarSidebar();
 
   // Filter & Holiday states
   const [selectedBlock, setSelectedBlock] = useState("ALL");
@@ -102,6 +115,8 @@ function CalendarView() {
 
   // Fast In-Memory Client Cache Ref
   const scheduleCacheRef = useRef(new Map());
+  const scheduleRequest = useRef(0);
+  const [scheduleError, setScheduleError] = useState(false);
   const initialResourceIdRef = useRef(null);
   const initialSlotHandledRef = useRef(false);
 
@@ -269,29 +284,24 @@ function CalendarView() {
 
   // Visible Date Range depending on current view mode
   const visibleRange = useMemo(() => {
-    if (viewMode === "month") {
-      const startAt = monthDays[0].toISOString();
-      const endAt = new Date(monthDays[41].getTime() + 86400000 - 1).toISOString();
-      return { startAt, endAt };
-    }
-    if (viewMode === "week") {
-      const startAt = weekDays[0].toISOString();
-      const endAt = new Date(weekDays[6].getTime() + 86400000 - 1).toISOString();
-      return { startAt, endAt };
-    }
-    // Day view
-    const d = new Date(selectedDate);
-    d.setUTCHours(0, 0, 0, 0);
-    const startAt = d.toISOString();
-    const endAt = new Date(d.getTime() + 86400000 - 1).toISOString();
-    return { startAt, endAt };
-  }, [viewMode, monthDays, weekDays, selectedDate]);
+    const dates = viewMode === "month" ? monthDays : viewMode === "week" ? weekDays : [selectedDate];
+    const first = dates[0].toISOString().slice(0, 10);
+    const next = new Date(dates.at(-1));
+    next.setUTCDate(next.getUTCDate() + 1);
+    const end = localToUtc(next.toISOString().slice(0, 10), "00:00", facilityTz);
+    return {
+      startAt: localToUtc(first, "00:00", facilityTz).toISOString(),
+      endAt: new Date(end.getTime() - 1).toISOString(),
+    };
+  }, [viewMode, monthDays, weekDays, selectedDate, facilityTz]);
 
   // 2. Fetch Timetable Entries, Bookings, and Holidays for the visible range
   const loadScheduleData = useCallback(
     async (forceRefresh = false) => {
       if (!selectedResourceId) return;
 
+      const request = ++scheduleRequest.current;
+      setScheduleError(false);
       const { startAt, endAt } = visibleRange;
       const cacheKey = `${selectedResourceId}_${viewMode}_${startAt.slice(0, 10)}`;
 
@@ -299,7 +309,7 @@ function CalendarView() {
         const cached = scheduleCacheRef.current.get(cacheKey);
         setTimetables(cached.timetables || []);
         setBookings(cached.bookings || []);
-        if (cached.holidays?.length) setHolidays(cached.holidays);
+        setHolidays(cached.holidays);
         setIsLoading(false);
         setIsRefreshing(true);
       } else {
@@ -307,7 +317,7 @@ function CalendarView() {
       }
 
       try {
-        const selectedYear = new Date(startAt).getUTCFullYear();
+        const selectedYear = selectedDate.getUTCFullYear();
         const [ttRes, bkRes, holRes] = await Promise.all([
           api.timetables.list({
             resourceId: selectedResourceId,
@@ -327,6 +337,7 @@ function CalendarView() {
             .catch(() => []),
         ]);
 
+        if (request !== scheduleRequest.current) return;
         const newTimetables = ttRes.entries || [];
         const newBookings = (bkRes.bookings || []).filter(
           (b) => b.status === "CONFIRMED" || b.status === "PENDING" || b.status === "CHECKED_IN"
@@ -335,23 +346,25 @@ function CalendarView() {
 
         setTimetables(newTimetables);
         setBookings(newBookings);
-        if (newHolidays.length > 0) {
-          setHolidays(newHolidays);
-        }
+        setHolidays(newHolidays);
 
         scheduleCacheRef.current.set(cacheKey, {
           timetables: newTimetables,
           bookings: newBookings,
-          holidays: newHolidays.length > 0 ? newHolidays : holidays,
+          holidays: newHolidays,
         });
       } catch (err) {
+        if (request !== scheduleRequest.current) return;
+        setScheduleError(true);
         console.error("Failed to load schedule data", err);
       } finally {
-        setIsLoading(false);
-        setIsRefreshing(false);
+        if (request === scheduleRequest.current) {
+          setIsLoading(false);
+          setIsRefreshing(false);
+        }
       }
     },
-    [selectedResourceId, visibleRange, viewMode, holidays]
+    [selectedResourceId, visibleRange, viewMode, selectedDate]
   );
 
   useEffect(() => {
@@ -404,12 +417,7 @@ function CalendarView() {
       setMaintenanceNoticeFacility(activeResource);
       return;
     }
-    const dayDateStr = new Intl.DateTimeFormat("en-CA", {
-      timeZone: facilityTz,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(dayDate);
+    const dayDateStr = dayDate.toISOString().slice(0, 10);
 
     const start = localToUtc(dayDateStr, `${String(hour).padStart(2, "0")}:00`, facilityTz);
     const end = localToUtc(dayDateStr, `${String(hour + 1).padStart(2, "0")}:00`, facilityTz);
@@ -533,30 +541,26 @@ function CalendarView() {
     const isMaintenance = activeResource?.status === "MAINTENANCE";
     const isPastDay = dateStr < todayStr;
 
-    // Filter sessions overlapping this day
-    const dayTt = timetables.filter((tt) => {
-      const s = new Date(tt.startAt).toISOString().slice(0, 10);
-      const e = new Date(tt.endAt).toISOString().slice(0, 10);
-      return dateStr >= s && dateStr <= e;
-    });
-
-    const dayBk = bookings.filter((bk) => {
-      const s = new Date(bk.startAt).toISOString().slice(0, 10);
-      const e = new Date(bk.endAt).toISOString().slice(0, 10);
-      return dateStr >= s && dateStr <= e;
-    });
-
-    // Approximate booked hours count across operating window (8am-8pm = 12h)
+    const start = localToUtc(dateStr, "08:00", facilityTz);
+    const end = localToUtc(dateStr, "20:00", facilityTz);
+    const overlapsDay = entry => new Date(entry.startAt) < end && new Date(entry.endAt) > start;
+    const dayTt = timetables.filter(overlapsDay);
+    const dayBk = bookings.filter(overlapsDay);
     let bookedHours = 0;
+    let availableHours = 0;
+    let firstAvailableHour = null;
     for (const h of hours) {
       const slotStartUtc = localToUtc(dateStr, `${String(h).padStart(2, "0")}:00`, facilityTz);
       const slotEndUtc = localToUtc(dateStr, `${String(h + 1).padStart(2, "0")}:00`, facilityTz);
       const hasTt = dayTt.some((tt) => new Date(tt.startAt) < slotEndUtc && new Date(tt.endAt) > slotStartUtc);
       const hasBk = dayBk.some((bk) => new Date(bk.startAt) < slotEndUtc && new Date(bk.endAt) > slotStartUtc);
       if (hasTt || hasBk) bookedHours++;
+      else if (!holiday && !isMaintenance && slotEndUtc.getTime() > nowMs) {
+        availableHours++;
+        firstAvailableHour ??= h;
+      }
     }
 
-    const availableHours = Math.max(0, 12 - bookedHours);
 
     return {
       dateStr,
@@ -567,13 +571,14 @@ function CalendarView() {
       dayBk,
       bookedHours,
       availableHours,
+      firstAvailableHour,
       isFullyBooked: bookedHours >= 12,
       isPartiallyBooked: bookedHours > 0 && bookedHours < 12,
       isAllAvailable: bookedHours === 0 && !holiday && !isMaintenance && !isPastDay,
     };
   };
 
-  const selectedAvail = useMemo(() => getDayAvailability(selectedDate), [selectedDate, timetables, bookings, holidays, activeResource, facilityTz, todayStr]);
+  const selectedAvail = getDayAvailability(selectedDate);
 
   return (
     <div className="min-h-full py-6 bg-background">
@@ -702,12 +707,12 @@ function CalendarView() {
               {/* Clicking this Calendar button toggles the left-side 1..30 calendar & sidebar panel */}
               <button
                 type="button"
-                onClick={() => setIsLeftDrawerOpen((prev) => !prev)}
-                aria-expanded={isLeftDrawerOpen}
-                title="Toggle 1–30 Mini Calendar & Details"
+                onClick={toggleCalendar}
+                aria-expanded={calendarExpanded && !!target}
+                title="Toggle calendar sidebar"
                 className={cn(
                   "flex items-center gap-2 px-3 py-1.5 text-xs font-semibold transition-colors border-x border-border cursor-pointer",
-                  isLeftDrawerOpen
+                  calendarExpanded
                     ? "bg-[#2563EB]/10 text-[#2563EB] dark:text-blue-400"
                     : "text-foreground hover:bg-surface-2"
                 )}
@@ -777,77 +782,15 @@ function CalendarView() {
 
         {/* Main Workspace: Left Toggleable 1..30 Mini-Calendar Panel + Middle 1..7 Weekly/Month/Day Grid */}
         <div className="flex flex-col lg:flex-row items-start gap-4">
-          {isLeftDrawerOpen && (
-            <aside className="w-full lg:w-[272px] shrink-0 space-y-3">
-              {/* 1. Mini Month Calendar (1 to 30/31 dates) */}
-              <Card className="p-3.5 border border-border bg-surface shadow-xs">
-                <div className="flex items-center justify-between mb-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const d = new Date(selectedDate);
-                      d.setUTCMonth(d.getUTCMonth() - 1);
-                      setSelectedDate(d);
-                    }}
-                    className="p-1 rounded hover:bg-surface-2 text-muted hover:text-foreground transition-colors"
-                    aria-label="Previous month"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <span className="text-sm font-bold text-foreground">{monthYearLabel}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const d = new Date(selectedDate);
-                      d.setUTCMonth(d.getUTCMonth() + 1);
-                      setSelectedDate(d);
-                    }}
-                    className="p-1 rounded hover:bg-surface-2 text-muted hover:text-foreground transition-colors"
-                    aria-label="Next month"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
+          {calendarExpanded && target && createPortal(
+            <aside aria-label="Calendar tools" className="space-y-2 py-2">
+              <MiniMonth key={selectedDateStr} date={selectedDate} today={todayStr} onSelect={(day) => {
+                setSelectedDate(day);
+                setViewMode("day");
+                closeMobile();
+              }} />
 
-                <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-muted mb-1.5">
-                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((dn) => (
-                    <div key={dn} className="py-1">{dn}</div>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-7 gap-1 text-center text-xs">
-                  {monthDays.map((d, idx) => {
-                    const dayStr = d.toISOString().slice(0, 10);
-                    const inMonth = d.getUTCMonth() === selectedDate.getUTCMonth();
-                    const isSel = dayStr === selectedDateStr;
-                    const isTod = dayStr === todayStr;
-                    const isWeekend = d.getUTCDay() === 0 || d.getUTCDay() === 6;
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedDate(d)}
-                        className={cn(
-                          "h-8 w-8 mx-auto rounded-full flex items-center justify-center font-medium transition-colors cursor-pointer",
-                          isSel
-                            ? "bg-[#2563EB] text-white font-bold shadow-xs"
-                            : isTod
-                            ? "ring-1 ring-[#2563EB] text-[#2563EB] font-bold"
-                            : inMonth
-                            ? isWeekend
-                              ? "text-foreground/80 bg-surface-2/50 hover:bg-surface-2"
-                              : "text-foreground hover:bg-surface-2"
-                            : "text-muted/40 hover:bg-surface-2/40"
-                        )}
-                      >
-                        {d.getUTCDate()}
-                      </button>
-                    );
-                  })}
-                </div>
-              </Card>
-
-              {/* 2. Legend */}
+              {/* Legend */}
               <Card className="p-3.5 border border-border bg-surface shadow-xs">
                 <h3 className="text-xs font-bold text-foreground mb-2.5">Legend</h3>
                 <div className="grid grid-cols-2 gap-y-2 gap-x-2 text-[11px] text-muted">
@@ -861,13 +804,17 @@ function CalendarView() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500 shrink-0" />
-                    <span className="text-foreground/90">Reservation</span>
+                    <span className="text-foreground/90">Event / Seminar</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-sm bg-amber-400 shrink-0" />
-                    <span className="text-foreground/90">Holiday / Maint.</span>
+                    <span className="text-foreground/90">Holiday</span>
                   </div>
-                  <div className="flex items-center gap-2 col-span-2">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-red-500 shrink-0" />
+                    <span className="text-foreground/90">Maintenance</span>
+                  </div>
+                  <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-sm bg-violet-400 shrink-0" />
                     <span className="text-foreground/90">Other Booking</span>
                   </div>
@@ -880,7 +827,11 @@ function CalendarView() {
                   {activeResource?.code || "Facility"} Availability{" "}
                   <span className="font-normal text-muted">({selectedShortDateLabel})</span>
                 </h3>
-                {activeResource?.status === "MAINTENANCE" ? (
+                {isLoadingResources || isLoading ? (
+                  <p role="status" className="text-xs text-muted">Loading availability…</p>
+                ) : !activeResource || scheduleError ? (
+                  <p role="status" className="text-xs text-muted">Availability unavailable</p>
+                ) : activeResource.status === "MAINTENANCE" ? (
                   <div className="flex items-center gap-2 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-500">
                     <Wrench className="h-4 w-4 shrink-0" />
                     <span>Under Maintenance</span>
@@ -904,10 +855,10 @@ function CalendarView() {
                 <div className="space-y-1.5">
                   <button
                     type="button"
-                    disabled={!activeResource || activeResource?.status === "MAINTENANCE"}
+                    disabled={!activeResource || isLoading || scheduleError || selectedAvail.firstAvailableHour === null}
                     onClick={() => {
-                      setModalSlot(null);
-                      setIsModalOpen(true);
+                      closeMobile();
+                      handleOpenBooking(selectedDate, selectedAvail.firstAvailableHour);
                     }}
                     className="w-full flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-surface-2 transition-colors disabled:opacity-50"
                   >
@@ -919,7 +870,10 @@ function CalendarView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => router.push("/dashboard/bookings")}
+                    onClick={() => {
+                      closeMobile();
+                      router.push("/dashboard/bookings");
+                    }}
                     className="w-full flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-surface-2 transition-colors"
                   >
                     <span className="flex items-center gap-2">
@@ -930,14 +884,14 @@ function CalendarView() {
                   </button>
                 </div>
               </Card>
-            </aside>
+            </aside>, target
           )}
 
           {/* Middle Calendar Grid Area */}
           <div className="flex-1 min-w-0 w-full">
 
         {/* Schedule Grid Area */}
-        {isLoadingResources || (isLoading && !isRefreshing && timetables.length === 0 && bookings.length === 0) ? (
+        {isLoadingResources || (activeResource && isLoading && !isRefreshing) ? (
           <Card className="p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div className="space-y-1">
@@ -955,6 +909,8 @@ function CalendarView() {
               ))}
             </div>
           </Card>
+        ) : scheduleError && !resourceError ? (
+          <ErrorState title="Schedule unavailable" description="Try loading the selected room and date again." action={<Button onClick={() => loadScheduleData(true)}>Retry</Button>} />
         ) : resourceError ? (
           <Card className="min-h-[350px] flex items-center justify-center border-danger/30 bg-danger/5">
             <ErrorState
@@ -1274,12 +1230,7 @@ function CalendarView() {
                             {weekDays.map((dayDate, dayIdx) => {
                               const dayColIso = dayDate.toISOString().slice(0, 10);
                               const isSelectedCol = dayColIso === selectedDateStr;
-                              const dayDateStr = new Intl.DateTimeFormat("en-CA", {
-                                timeZone: facilityTz,
-                                year: "numeric",
-                                month: "2-digit",
-                                day: "2-digit",
-                              }).format(dayDate);
+                              const dayDateStr = dayColIso;
                               const slotStartUtc = localToUtc(
                                 dayDateStr,
                                 `${String(hour).padStart(2, "0")}:00`,
@@ -1345,7 +1296,9 @@ function CalendarView() {
                                       data-timetable-entry={matchingTt.courseCode}
                                       className={cn(
                                         "h-full w-full rounded-lg p-1.5 border border-l-[3px] flex flex-col justify-between shadow-xs transition-all hover:scale-[1.01] cursor-pointer",
-                                        isCurrentCell
+                                        isEvent(matchingTt)
+                                          ? "bg-emerald-500/15 border-emerald-500/50 text-foreground"
+                                          : isCurrentCell
                                           ? "bg-sky-500/20 border-sky-400 border-l-[#2563EB] text-sky-950 dark:text-sky-50 ring-1 ring-sky-400/40"
                                           : isPastCell
                                           ? "bg-sky-500/10 border-sky-300/60 dark:border-sky-500/30 border-l-sky-500/70 text-foreground/80 opacity-80"
@@ -1392,11 +1345,7 @@ function CalendarView() {
                                       data-booking-entry={matchingBk._id}
                                       className={cn(
                                         "h-full w-full rounded-lg p-1.5 border flex flex-col justify-between transition-all hover:scale-[1.01] cursor-pointer shadow-xs",
-                                        matchingBk.user?._id === user?._id || matchingBk.user === user?._id
-                                          ? "bg-[#2563EB] border-[#1D4ED8] text-white"
-                                          : isCurrentCell
-                                          ? "bg-emerald-500/20 border-emerald-400 text-emerald-950 dark:text-emerald-100 ring-1 ring-emerald-400/40"
-                                          : "bg-violet-500/15 border-violet-400/50 text-violet-950 dark:text-violet-100"
+                                        bookingColor(matchingBk, user)
                                       )}
                                       title={`Reservation: ${matchingBk.title} (Click for details)`}
                                       onClick={(e) => {
@@ -1493,12 +1442,6 @@ function CalendarView() {
 
                   <div className="space-y-2">
                     {hours.map((hour) => {
-                      const selectedDateStr = new Intl.DateTimeFormat("en-CA", {
-                        timeZone: facilityTz,
-                        year: "numeric",
-                        month: "2-digit",
-                        day: "2-digit",
-                      }).format(selectedDate);
                       const cellStartUtc = localToUtc(selectedDateStr, `${String(hour).padStart(2, "0")}:00`, facilityTz);
                       const cellEndUtc = localToUtc(selectedDateStr, `${String(hour + 1).padStart(2, "0")}:00`, facilityTz);
                       const isPastCell = cellEndUtc.getTime() <= now.getTime();
@@ -1520,9 +1463,9 @@ function CalendarView() {
                             matchingHoliday
                               ? "bg-amber-950/20 border-amber-500/30 text-amber-200"
                               : matchingTt
-                              ? "bg-primary/10 border-primary/40 text-foreground cursor-pointer hover:border-primary/80"
+                              ? isEvent(matchingTt) ? "bg-emerald-500/10 border-emerald-500/40" : "bg-sky-500/10 border-sky-500/40"
                               : matchingBk
-                              ? "bg-emerald-500/10 border-emerald-500/30 text-foreground cursor-pointer hover:border-emerald-400"
+                              ? bookingColor(matchingBk, user)
                               : isMaintenanceFacility
                               ? "bg-red-950/15 border-red-500/30 text-foreground cursor-pointer hover:bg-red-950/25"
                               : isPastCell
@@ -1559,7 +1502,7 @@ function CalendarView() {
                                   </span>
                                   <Badge variant="warning">Campus Closed</Badge>
                                 </div>
-                                <p className="text-xs text-amber-200/80 mt-0.5">
+                                <p className="text-xs text-amber-800 dark:text-amber-200 mt-0.5">
                                   {matchingHoliday.reason || "Official campus holiday closure"}
                                 </p>
                               </div>
@@ -1580,7 +1523,7 @@ function CalendarView() {
                             ) : matchingBk ? (
                               <div>
                                 <div className="flex items-center gap-2">
-                                  <span className="font-semibold text-emerald-400 text-sm">{matchingBk.title}</span>
+                                  <span className="font-semibold text-sm">{matchingBk.title}</span>
                                   <Badge variant="available" dot={isCurrentCell}>
                                     {matchingBk.status}
                                   </Badge>
