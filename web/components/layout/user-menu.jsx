@@ -2,7 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, Globe, User, Settings, GraduationCap, UserCheck, Shield } from "lucide-react";
+import { LogOut, Globe, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ export function UserMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const menuRef = useRef(null);
-  const { user, logout, switchRole, isLoading } = useAuth();
+  const { user, logout, isLoading } = useAuth();
 
   useEffect(() => {
     setMounted(true);
@@ -100,62 +100,6 @@ export function UserMenu() {
             </span>
           </div>
 
-          {/* Switch Demo Identity */}
-          <div className="border-b border-[var(--dash-chrome-border)] p-2">
-            <p className="text-[10px] font-semibold text-[var(--dash-text-meta)] uppercase tracking-wider mb-1.5 px-1">
-              Switch Demo Identity
-            </p>
-            <div className="grid grid-cols-3 gap-1">
-              <button
-                type="button"
-                onClick={async () => {
-                  await switchRole("STUDENT");
-                  setIsOpen(false);
-                }}
-                className={cn(
-                  "flex flex-col items-center justify-center p-2 rounded-lg text-xs transition-colors",
-                  primaryRole === "STUDENT"
-                    ? "bg-[var(--dash-nav-active-bg)] text-[var(--dash-nav-active-text)] border border-[var(--dash-nav-active-border)] font-semibold"
-                    : "text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)]"
-                )}
-              >
-                <GraduationCap className="h-4 w-4 mb-1" />
-                <span className="text-[11px]">Student</span>
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await switchRole("FACULTY");
-                  setIsOpen(false);
-                }}
-                className={cn(
-                  "flex flex-col items-center justify-center p-2 rounded-lg text-xs transition-colors",
-                  primaryRole === "FACULTY"
-                    ? "bg-[var(--dash-nav-active-bg)] text-[var(--dash-nav-active-text)] border border-[var(--dash-nav-active-border)] font-semibold"
-                    : "text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)]"
-                )}
-              >
-                <UserCheck className="h-4 w-4 mb-1" />
-                <span className="text-[11px]">Faculty</span>
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await switchRole("ADMIN");
-                  setIsOpen(false);
-                }}
-                className={cn(
-                  "flex flex-col items-center justify-center p-2 rounded-lg text-xs transition-colors",
-                  primaryRole === "ADMIN" || primaryRole === "FACILITY_MANAGER"
-                    ? "bg-[var(--dash-nav-active-bg)] text-[var(--dash-nav-active-text)] border border-[var(--dash-nav-active-border)] font-semibold"
-                    : "text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)]"
-                )}
-              >
-                <Shield className="h-4 w-4 mb-1" />
-                <span className="text-[11px]">Admin</span>
-              </button>
-            </div>
-          </div>
 
           {/* Menu Items */}
           <div className="p-1 space-y-0.5">

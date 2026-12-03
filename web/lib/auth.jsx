@@ -94,27 +94,6 @@ export function AuthProvider({ children }) {
             setIsLoading(false);
         }
     }, []);
-    // Quick switch role between demo accounts for easy inspection
-    const switchRole = useCallback(async (role) => {
-        setIsLoading(true);
-        try {
-            const emailMap = {
-                STUDENT: "student@campusflow.edu",
-                FACULTY: "faculty@campusflow.edu",
-                ADMIN: "admin@campusflow.edu",
-                FACILITY_MANAGER: "admin@campusflow.edu",
-            };
-            const email = emailMap[role] || "student@campusflow.edu";
-            const data = await api.auth.login(email, "CampusFlow@2026!");
-            if (data?.user) {
-                setUser(data.user);
-                setStoredUser(data.user);
-            }
-        }
-        finally {
-            setIsLoading(false);
-        }
-    }, []);
     return (<AuthContext.Provider value={{
             user,
             isLoading,
@@ -122,7 +101,6 @@ export function AuthProvider({ children }) {
             login,
             register,
             logout,
-            switchRole,
         }}>
       {children}
     </AuthContext.Provider>);
