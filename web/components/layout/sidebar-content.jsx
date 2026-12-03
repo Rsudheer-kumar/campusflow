@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
+import { Menu } from "lucide-react";
 import { mainNavItems, bottomNavItems } from "@/lib/navigation";
 import { NavItem } from "./nav-item";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 
-export function SidebarContent({ onItemClick, className }) {
+export function SidebarContent({ onItemClick, onCloseDesktop, className }) {
   const { user } = useAuth();
   const filterItems = (items) => {
     return items.filter((item) => {
@@ -21,7 +22,23 @@ export function SidebarContent({ onItemClick, className }) {
   return (
     <div className={cn("flex h-full flex-col bg-[var(--dash-chrome)] text-[var(--dash-text)] transition-colors duration-200", className)}>
       {/* Brand Header */}
-      <div className="flex h-16 shrink-0 items-center border-b border-[var(--dash-chrome-border)] px-5">
+      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-[var(--dash-chrome-border)] px-4">
+        {onCloseDesktop && (
+          <button
+            type="button"
+            onClick={onCloseDesktop}
+            title="Close menu"
+            aria-label="Close sidebar menu"
+            className={cn(
+              "hidden md:flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text-secondary)] transition-colors outline-none",
+              "hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)] active:scale-95",
+              "focus-visible:ring-1 focus-visible:ring-[var(--dash-text)]/40"
+            )}
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
+
         <Link
           href="/"
           prefetch={true}

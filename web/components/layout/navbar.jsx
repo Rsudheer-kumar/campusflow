@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "./user-menu";
 
-export function Navbar({ onOpenMobileMenu, className, ...props }) {
+export function Navbar({ onOpenMobileMenu, isDesktopSidebarOpen = true, onOpenDesktopSidebar, className, ...props }) {
   return (
     <header
       className={cn(
@@ -13,7 +13,7 @@ export function Navbar({ onOpenMobileMenu, className, ...props }) {
       )}
       {...props}
     >
-      {/* Mobile Branding / Menu trigger */}
+      {/* Left Branding / Menu triggers */}
       <div className="flex items-center gap-3">
         <button
           onClick={onOpenMobileMenu}
@@ -41,6 +41,41 @@ export function Navbar({ onOpenMobileMenu, className, ...props }) {
             CampusFlow
           </span>
         </Link>
+
+        {/* Desktop Re-open Menu Button + Branding (shown when sidebar is closed) */}
+        {!isDesktopSidebarOpen && (
+          <div className="hidden md:flex items-center gap-3">
+            {onOpenDesktopSidebar && (
+              <button
+                type="button"
+                onClick={onOpenDesktopSidebar}
+                title="Open menu"
+                aria-label="Open sidebar menu"
+                className={cn(
+                  "flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text-secondary)] transition-colors outline-none",
+                  "hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)] active:scale-95",
+                  "focus-visible:ring-1 focus-visible:ring-[var(--dash-text)]/40"
+                )}
+              >
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              </button>
+            )}
+
+            <Link
+              href="/"
+              prefetch={true}
+              className="flex items-center gap-2 outline-none rounded focus-visible:ring-1 focus-visible:ring-[var(--dash-text)]/40 group"
+              aria-label="Return to CampusFlow Home"
+            >
+              <div className="flex h-6 w-6 items-center justify-center rounded bg-[var(--dash-btn-bg)] text-[var(--dash-btn-text)] font-bold text-xs shadow-sm">
+                CF
+              </div>
+              <span className="text-base font-semibold tracking-tight text-[var(--dash-text)]">
+                CampusFlow
+              </span>
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Right side actions */}

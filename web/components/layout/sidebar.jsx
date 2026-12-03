@@ -1,16 +1,20 @@
 import { cn } from "@/lib/utils";
 import { SidebarContent } from "./sidebar-content";
 
-export function Sidebar({ className, ...props }) {
+export function Sidebar({ open = true, onClose, className, ...props }) {
   return (
     <aside
+      aria-hidden={!open}
       className={cn(
-        "hidden w-[256px] shrink-0 border-r border-[var(--dash-chrome-border)] bg-[var(--dash-chrome)] md:flex md:flex-col transition-colors duration-200",
+        "hidden shrink-0 overflow-hidden bg-[var(--dash-chrome)] md:flex md:flex-col transition-[width,colors] duration-200 ease-out",
+        open ? "w-[256px] border-r border-[var(--dash-chrome-border)]" : "w-0 border-r-0",
         className
       )}
       {...props}
     >
-      <SidebarContent />
+      <div className="h-full w-[256px]">
+        <SidebarContent onCloseDesktop={onClose} />
+      </div>
     </aside>
   );
 }

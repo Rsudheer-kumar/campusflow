@@ -20,6 +20,7 @@ import {
   XCircle,
   HelpCircle,
   Sparkles,
+  ListChecks,
 } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout";
 import { Card, Badge, Button, Select, Skeleton, EmptyState, ErrorState, Modal } from "@/components/ui";
@@ -66,11 +67,14 @@ function CalendarView() {
   });
   const [nowMs, setNowMs] = useState(() => new Date("2026-11-14T00:00:00.000Z").getTime());
 
-  // View Mode: "month" | "week" | "day"
+  // View Mode: "week" | "month" | "day" (defaults to Week view matching the 7-day schedule layout)
   const [viewMode, setViewMode] = useState(() => {
     const qView = searchParams.get("view");
-    return qView === "day" || qView === "month" || qView === "week" ? qView : "month";
+    return qView === "day" || qView === "month" || qView === "week" ? qView : "week";
   });
+
+  // Left-side 1..30 mini-calendar drawer visibility (toggled by clicking the Calendar button on main toolbar)
+  const [isLeftDrawerOpen, setIsLeftDrawerOpen] = useState(false);
 
   // Filter & Holiday states
   const [selectedBlock, setSelectedBlock] = useState("ALL");
@@ -452,6 +456,25 @@ function CalendarView() {
     }).format(selectedDate);
   }, [selectedDate]);
 
+  const weekRangeLabel = useMemo(() => {
+    if (!weekDays || weekDays.length < 7) return monthYearLabel;
+    const first = weekDays[0];
+    const last = weekDays[6];
+    const m1 = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(first);
+    const m2 = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(last);
+    const d1 = first.getUTCDate();
+    const d2 = last.getUTCDate();
+    const yr = last.getUTCFullYear();
+    return m1 === m2 ? `${m1} ${d1} – ${d2}, ${yr}` : `${m1} ${d1} – ${m2} ${d2}, ${yr}`;
+  }, [weekDays, monthYearLabel]);
+
+  const selectedShortDateLabel = useMemo(() => {
+    const wd = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(selectedDate);
+    const mo = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(selectedDate);
+    const dd = String(selectedDate.getUTCDate()).padStart(2, "0");
+    return `${wd}, ${mo} ${dd}`;
+  }, [selectedDate]);
+
   const filteredResources = useMemo(() => {
     return allowedResources.filter((r) => {
       const matchBlock =
@@ -550,304 +573,368 @@ function CalendarView() {
     };
   };
 
+  const selectedAvail = useMemo(() => getDayAvailability(selectedDate), [selectedDate, timetables, bookings, holidays, activeResource, facilityTz, todayStr]);
+
   return (
-    <div className="min-h-full py-8 bg-background">
-      <PageContainer className="space-y-6">
+    <div className="min-h-full py-6 bg-background">
+      <PageContainer className="space-y-4 max-w-[1600px]">
         {/* Header with Title and Action Button */}
-        <PageHeader
-          title="Campus Timetable & Availability"
-          description="Institutional curriculum sessions, academic timetables, and resource reservations across University blocks."
-          action={
-            <div className="flex items-center gap-2">
-              {isAdmin && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  icon={<CalendarCheck className="h-4 w-4 text-amber-400" />}
-                  onClick={() => setIsDeclareHolidayOpen(true)}
-                >
-                  Declare Holiday
-                </Button>
-              )}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 border border-primary/30 text-primary">
+              <CalendarIcon className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Calendar</h1>
+              <p className="text-xs sm:text-sm text-muted">
+                View room availability, class schedules, and your bookings in one place.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {isAdmin && (
               <Button
                 size="sm"
-                icon={<Plus className="h-4 w-4" />}
-                onClick={() => {
-                  setModalSlot(null);
-                  setIsModalOpen(true);
-                }}
-                disabled={!activeResource}
+                variant="outline"
+                icon={<CalendarCheck className="h-4 w-4 text-amber-500" />}
+                onClick={() => setIsDeclareHolidayOpen(true)}
               >
-                New Booking
+                Declare Holiday
               </Button>
-            </div>
-          }
-        />
-
-        {/* Four-Block Campus Navigation Pills */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted mr-1">Campus Block:</span>
-          {[
-            { id: "ALL", label: "All Blocks" },
-            { id: "BLOCK_A", label: "Block A (Comp Labs)" },
-            { id: "BLOCK_B", label: "Block B (ECE/EE Labs)" },
-            { id: "BLOCK_C", label: "Block C (Chemical Labs)" },
-            { id: "BLOCK_D", label: "Block D (Faculty & HOD)" },
-          ].map((blk) => (
-            <button
-              key={blk.id}
-              type="button"
+            )}
+            <Button
+              size="sm"
+              className="bg-[#2563EB] hover:bg-[#1D4ED8] text-white border-[#2563EB] shadow-sm px-4"
+              icon={<Plus className="h-4 w-4" />}
               onClick={() => {
-                setSelectedBlock(blk.id);
-                const nextRes = resources.find((r) => blk.id === "ALL" || r.block === blk.id);
-                if (nextRes) handleResourceChange(nextRes._id);
+                setModalSlot(null);
+                setIsModalOpen(true);
               }}
-              className={cn(
-                "px-3 py-1 rounded-full text-xs font-medium transition-colors",
-                selectedBlock === blk.id
-                  ? "bg-btn-primary-bg text-btn-primary-text"
-                  : "bg-surface text-muted hover:text-foreground border border-border"
-              )}
+              disabled={!activeResource}
             >
-              {blk.label}
-            </button>
-          ))}
+              New Booking
+            </Button>
+          </div>
         </div>
 
-        {/* Holiday Drop Bar (Collapsible Dropdown list replacing caution alert) */}
-        {holidays.length > 0 && (
-          <div className="rounded-[var(--radius-md)] border border-border bg-surface shadow-xs overflow-hidden transition-all">
+        {/* Compact Image-Style Filter & Date Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
+          {/* Left Group: Facility, Block, View Dropdowns */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Facility Pill Select */}
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs">
+              <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
+              <div className="flex flex-col">
+                <span className="text-[10px] leading-none text-muted">Facility</span>
+                <select
+                  aria-label="Selected Campus Facility"
+                  value={selectedResourceId}
+                  onChange={(e) => handleResourceChange(e.target.value)}
+                  disabled={resources.length === 0}
+                  className="bg-transparent text-xs font-semibold text-foreground outline-none cursor-pointer pr-2 max-w-[200px] sm:max-w-[240px] truncate"
+                >
+                  {(filteredResources.length > 0 ? filteredResources : resources).map((r) => (
+                    <option key={r._id} value={r._id} className="bg-surface text-foreground">
+                      {r.name} ({r.code}){r.status === "MAINTENANCE" ? " [Maintenance]" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Block Pill Select */}
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs">
+              <Building2 className="h-3.5 w-3.5 text-muted shrink-0" />
+              <div className="flex flex-col">
+                <span className="text-[10px] leading-none text-muted">Block</span>
+                <select
+                  aria-label="Campus Block"
+                  value={selectedBlock}
+                  onChange={(e) => {
+                    const nextBlk = e.target.value;
+                    setSelectedBlock(nextBlk);
+                    const nextRes = resources.find((r) => nextBlk === "ALL" || r.block === nextBlk);
+                    if (nextRes) handleResourceChange(nextRes._id);
+                  }}
+                  className="bg-transparent text-xs font-semibold text-foreground outline-none cursor-pointer pr-2"
+                >
+                  <option value="ALL" className="bg-surface text-foreground">All Blocks</option>
+                  <option value="BLOCK_A" className="bg-surface text-foreground">Block A (Comp Labs)</option>
+                  <option value="BLOCK_B" className="bg-surface text-foreground">Block B (ECE/EE Labs)</option>
+                  <option value="BLOCK_C" className="bg-surface text-foreground">Block C (Chemical Labs)</option>
+                  <option value="BLOCK_D" className="bg-surface text-foreground">Block D (Faculty & HOD)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* View Pill Select (Week / Month / Day) */}
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs">
+              <CalendarIcon className="h-3.5 w-3.5 text-muted shrink-0" />
+              <div className="flex flex-col">
+                <span className="text-[10px] leading-none text-muted">View</span>
+                <select
+                  aria-label="Calendar View Mode"
+                  value={viewMode}
+                  onChange={(e) => setViewMode(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-foreground outline-none cursor-pointer pr-2"
+                >
+                  <option value="week" className="bg-surface text-foreground">Week</option>
+                  <option value="month" className="bg-surface text-foreground">Month</option>
+                  <option value="day" className="bg-surface text-foreground">Day</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Group: < Date Range [Calendar Button] >, Today, Refresh */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center rounded-lg border border-border bg-background shadow-xs">
+              <button
+                type="button"
+                onClick={handlePrev}
+                className="p-2 text-muted hover:text-foreground hover:bg-surface-2 transition-colors rounded-l-lg"
+                aria-label="Previous"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              {/* Clicking this Calendar button toggles the left-side 1..30 calendar & sidebar panel */}
+              <button
+                type="button"
+                onClick={() => setIsLeftDrawerOpen((prev) => !prev)}
+                aria-expanded={isLeftDrawerOpen}
+                title="Toggle 1–30 Mini Calendar & Details"
+                className={cn(
+                  "flex items-center gap-2 px-3 py-1.5 text-xs font-semibold transition-colors border-x border-border cursor-pointer",
+                  isLeftDrawerOpen
+                    ? "bg-[#2563EB]/10 text-[#2563EB] dark:text-blue-400"
+                    : "text-foreground hover:bg-surface-2"
+                )}
+              >
+                <span>{viewMode === "week" ? weekRangeLabel : viewMode === "day" ? selectedShortDateLabel : monthYearLabel}</span>
+                <CalendarIcon className="h-3.5 w-3.5 text-primary shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleNext}
+                className="p-2 text-muted hover:text-foreground hover:bg-surface-2 transition-colors rounded-r-lg"
+                aria-label="Next"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            <Button variant="secondary" size="sm" onClick={handleToday} className="text-xs font-semibold h-8 px-3">
+              Today
+            </Button>
+
+            {holidays.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setHolidaysOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
+                title="View Campus Holidays"
+              >
+                <span>Holidays ({holidays.length})</span>
+                <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", holidaysOpen && "rotate-180")} />
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => setHolidaysOpen((prev) => !prev)}
-              className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-foreground hover:bg-surface-2/60 transition-colors cursor-pointer select-none"
-              aria-expanded={holidaysOpen}
+              onClick={() => {
+                scheduleCacheRef.current.clear();
+                setIsRefreshing(true);
+                loadScheduleData(true);
+              }}
+              disabled={isRefreshing}
+              className="p-2 rounded-lg border border-border bg-background text-muted hover:text-foreground hover:bg-surface-2 transition-colors"
+              title="Refresh schedule"
             >
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs">
-                  🏛️
-                </span>
-                <span className="font-semibold text-foreground">
-                  Official Campus Holidays & Institutional Closures
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold text-[11px] border border-amber-500/30">
-                  {holidays.length} Days
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 text-muted">
-                <span className="text-[11px] font-normal">{holidaysOpen ? "Hide list" : "View holiday list"}</span>
-                <ChevronDown className={cn("h-4 w-4 transition-transform duration-200", holidaysOpen && "rotate-180")} />
-              </div>
+              <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
             </button>
-            {holidaysOpen && (
-              <div className="px-4 py-3 border-t border-border bg-surface-2/30 max-h-56 overflow-y-auto divide-y divide-border/40 text-xs">
-                {holidays.map((h) => (
-                  <div key={h.date + h.name} className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-foreground">{h.name}</span>
-                      <span className="text-muted text-[11px]">({h.reason || "Official Institutional Closure"})</span>
-                    </div>
-                    <div className="flex items-center gap-2 self-start sm:self-auto">
-                      {h.scope === "BLOCK_SPECIFIC" && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-surface-2 text-foreground border border-border">
-                          Block {h.targetBlocks?.join(", ")}
-                        </span>
-                      )}
-                      <span className="font-mono text-primary font-bold bg-primary/10 px-2 py-0.5 rounded text-[11px]">
-                        {h.date}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+          </div>
+        </div>
+
+        {/* Collapsible Holiday List (when toggled) */}
+        {holidaysOpen && holidays.length > 0 && (
+          <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs max-h-52 overflow-y-auto divide-y divide-border/40 text-xs">
+            {holidays.map((h) => (
+              <div key={h.date + h.name} className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-foreground">{h.name}</span>
+                  <span className="text-muted text-[11px]">({h.reason || "Official Institutional Closure"})</span>
+                </div>
+                <span className="font-mono text-primary font-bold bg-primary/10 px-2 py-0.5 rounded text-[11px] self-start sm:self-auto">
+                  {h.date}
+                </span>
               </div>
-            )}
+            ))}
           </div>
         )}
 
-        {/* Top Control Bar: Facility Selector, Date Navigation, View Mode, Jump to Date */}
-        <Card className="p-4 bg-surface-2/40 border-border/80">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            {/* Facility Selector */}
-            <div className="w-full lg:w-80">
-              <Select
-                label="Selected Campus Facility"
-                value={selectedResourceId}
-                onChange={(e) => handleResourceChange(e.target.value)}
-                options={(filteredResources.length > 0 ? filteredResources : resources).map((r) => ({
-                  value: r._id,
-                  label: `${r.name} (${r.code}) — ${r.location?.building}${
-                    r.status === "MAINTENANCE" ? " ⚠️ [Under Maintenance]" : ""
-                  }`,
-                }))}
-                disabled={resources.length === 0}
-              />
-            </div>
-
-            {/* Date Navigation & Jump To Date Controls */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Today Button */}
-              <Button variant="secondary" size="sm" onClick={handleToday} className="text-xs font-semibold">
-                Today
-              </Button>
-
-              {/* Prev / Current Month / Next Navigation Pill */}
-              <div className="flex items-center border border-border rounded-[var(--radius-md)] bg-surface shadow-xs">
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="p-1.5 hover:bg-white/[0.08] text-muted hover:text-foreground transition-colors rounded-l"
-                  aria-label="Previous"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <span className="px-3 text-xs font-bold text-foreground tracking-wide min-w-[120px] text-center">
-                  {monthYearLabel}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="p-1.5 hover:bg-white/[0.08] text-muted hover:text-foreground transition-colors rounded-r"
-                  aria-label="Next"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-
-              {/* Jump to Date Picker */}
-              <div
-                className="flex items-center gap-1.5 bg-surface border border-border rounded-[var(--radius-md)] px-2.5 py-1 text-xs shadow-xs"
-                title="Jump directly to any date"
-              >
-                <CalendarIcon className="h-3.5 w-3.5 text-primary shrink-0" />
-                <span className="text-[11px] text-muted hidden sm:inline">Jump:</span>
-                <input
-                  type="date"
-                  value={selectedDateStr}
-                  onChange={handleJumpToDate}
-                  className="bg-transparent text-xs text-foreground outline-none cursor-pointer font-medium"
-                />
-              </div>
-
-              {/* Month / Week / Day View Mode Switcher */}
-              <div className="flex rounded-[var(--radius-md)] border border-border bg-surface p-0.5 shadow-xs">
-                <button
-                  type="button"
-                  onClick={() => setViewMode("month")}
-                  className={cn(
-                    "px-3 py-1 text-xs font-semibold rounded transition-colors",
-                    viewMode === "month"
-                      ? "bg-btn-primary-bg text-btn-primary-text shadow-xs"
-                      : "text-muted hover:text-foreground"
-                  )}
-                >
-                  Month
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("week")}
-                  className={cn(
-                    "px-3 py-1 text-xs font-semibold rounded transition-colors",
-                    viewMode === "week"
-                      ? "bg-btn-primary-bg text-btn-primary-text shadow-xs"
-                      : "text-muted hover:text-foreground"
-                  )}
-                >
-                  Week
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("day")}
-                  className={cn(
-                    "px-3 py-1 text-xs font-semibold rounded transition-colors",
-                    viewMode === "day"
-                      ? "bg-btn-primary-bg text-btn-primary-text shadow-xs"
-                      : "text-muted hover:text-foreground"
-                  )}
-                >
-                  Day
-                </button>
-              </div>
-
-              {/* Refresh indicator */}
-              <button
-                type="button"
-                onClick={() => {
-                  scheduleCacheRef.current.clear();
-                  setIsRefreshing(true);
-                  loadScheduleData(true);
-                }}
-                disabled={isRefreshing}
-                className="p-2 text-muted hover:text-foreground transition-colors"
-                title="Refresh schedule"
-              >
-                <RefreshCw className={cn("h-4 w-4", isRefreshing && "animate-spin")} />
-              </button>
-            </div>
-          </div>
-
-          {/* Full Selected Date Banner */}
-          <div className="mt-3.5 pt-3 border-t border-border/50 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-primary shrink-0" />
-              <span className="text-muted font-medium">Selected Date:</span>
-              <span className="font-bold text-foreground text-sm tracking-wide bg-surface-2 px-2.5 py-0.5 rounded border border-border/80">
-                {fullSelectedDateLabel}
-              </span>
-            </div>
-
-            {/* Active Facility Metadata */}
-            {activeResource && (
-              <div className="flex flex-wrap items-center gap-3 text-muted text-[11px]">
-                <div className="flex items-center gap-1.5 text-foreground font-medium">
-                  <Building2 className="h-3.5 w-3.5 text-primary" />
-                  <span>{activeResource.name}</span>
-                  <span className="text-muted">({activeResource.code})</span>
+        {/* Main Workspace: Left Toggleable 1..30 Mini-Calendar Panel + Middle 1..7 Weekly/Month/Day Grid */}
+        <div className="flex flex-col lg:flex-row items-start gap-4">
+          {isLeftDrawerOpen && (
+            <aside className="w-full lg:w-[272px] shrink-0 space-y-3">
+              {/* 1. Mini Month Calendar (1 to 30/31 dates) */}
+              <Card className="p-3.5 border border-border bg-surface shadow-xs">
+                <div className="flex items-center justify-between mb-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const d = new Date(selectedDate);
+                      d.setUTCMonth(d.getUTCMonth() - 1);
+                      setSelectedDate(d);
+                    }}
+                    className="p-1 rounded hover:bg-surface-2 text-muted hover:text-foreground transition-colors"
+                    aria-label="Previous month"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="text-sm font-bold text-foreground">{monthYearLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const d = new Date(selectedDate);
+                      d.setUTCMonth(d.getUTCMonth() + 1);
+                      setSelectedDate(d);
+                    }}
+                    className="p-1 rounded hover:bg-surface-2 text-muted hover:text-foreground transition-colors"
+                    aria-label="Next month"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
                 </div>
-                <span>•</span>
-                <div>
-                  {activeResource.location?.building}, Floor {activeResource.location?.floor || "1"}, Room{" "}
-                  {activeResource.location?.roomNumber || activeResource.code}
-                </div>
-                <span>•</span>
-                <div className="flex items-center gap-1">
-                  <Users className="h-3.5 w-3.5" />
-                  <span>{activeResource.capacity} seats</span>
-                </div>
-              </div>
-            )}
-          </div>
 
-          {/* Availability Legend (Section 4) */}
-          <div className="mt-3 pt-2.5 border-t border-border/40 flex flex-wrap items-center justify-between gap-2.5 text-[11px] text-muted">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-semibold text-foreground/80">Legend:</span>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-xs" />
-                <span>Available Slots</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-primary shadow-xs" />
-                <span>Academic Timetable</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-text-secondary shadow-xs" />
-                <span>User Reservation</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-400 shadow-xs" />
-                <span>Campus Holiday / Closed</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-500 shadow-xs" />
-                <span>Fully Booked</span>
-              </div>
-            </div>
+                <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-muted mb-1.5">
+                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((dn) => (
+                    <div key={dn} className="py-1">{dn}</div>
+                  ))}
+                </div>
 
-            <div className="text-[10px] text-muted/80 italic">
-              Timezone: {facilityTz} • Private reservations protected
-            </div>
-          </div>
-        </Card>
+                <div className="grid grid-cols-7 gap-1 text-center text-xs">
+                  {monthDays.map((d, idx) => {
+                    const dayStr = d.toISOString().slice(0, 10);
+                    const inMonth = d.getUTCMonth() === selectedDate.getUTCMonth();
+                    const isSel = dayStr === selectedDateStr;
+                    const isTod = dayStr === todayStr;
+                    const isWeekend = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setSelectedDate(d)}
+                        className={cn(
+                          "h-8 w-8 mx-auto rounded-full flex items-center justify-center font-medium transition-colors cursor-pointer",
+                          isSel
+                            ? "bg-[#2563EB] text-white font-bold shadow-xs"
+                            : isTod
+                            ? "ring-1 ring-[#2563EB] text-[#2563EB] font-bold"
+                            : inMonth
+                            ? isWeekend
+                              ? "text-foreground/80 bg-surface-2/50 hover:bg-surface-2"
+                              : "text-foreground hover:bg-surface-2"
+                            : "text-muted/40 hover:bg-surface-2/40"
+                        )}
+                      >
+                        {d.getUTCDate()}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Card>
+
+              {/* 2. Legend */}
+              <Card className="p-3.5 border border-border bg-surface shadow-xs">
+                <h3 className="text-xs font-bold text-foreground mb-2.5">Legend</h3>
+                <div className="grid grid-cols-2 gap-y-2 gap-x-2 text-[11px] text-muted">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-[#2563EB] shrink-0" />
+                    <span className="text-foreground/90">My Booking</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-sky-400 shrink-0" />
+                    <span className="text-foreground/90">Class / Lecture</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500 shrink-0" />
+                    <span className="text-foreground/90">Reservation</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-amber-400 shrink-0" />
+                    <span className="text-foreground/90">Holiday / Maint.</span>
+                  </div>
+                  <div className="flex items-center gap-2 col-span-2">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-violet-400 shrink-0" />
+                    <span className="text-foreground/90">Other Booking</span>
+                  </div>
+                </div>
+              </Card>
+
+              {/* 3. Active Resource Availability Card */}
+              <Card className="p-3.5 border border-border bg-surface shadow-xs">
+                <h3 className="text-xs font-bold text-foreground mb-2">
+                  {activeResource?.code || "Facility"} Availability{" "}
+                  <span className="font-normal text-muted">({selectedShortDateLabel})</span>
+                </h3>
+                {activeResource?.status === "MAINTENANCE" ? (
+                  <div className="flex items-center gap-2 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-500">
+                    <Wrench className="h-4 w-4 shrink-0" />
+                    <span>Under Maintenance</span>
+                  </div>
+                ) : selectedAvail.holiday ? (
+                  <div className="flex items-center gap-2 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs font-semibold text-amber-600 dark:text-amber-300">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{selectedAvail.holiday.name}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                    <span>Available Slots: {selectedAvail.availableHours}</span>
+                  </div>
+                )}
+              </Card>
+
+              {/* 4. Quick Actions */}
+              <Card className="p-3.5 border border-border bg-surface shadow-xs">
+                <h3 className="text-xs font-bold text-foreground mb-2.5">Quick Actions</h3>
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    disabled={!activeResource || activeResource?.status === "MAINTENANCE"}
+                    onClick={() => {
+                      setModalSlot(null);
+                      setIsModalOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-surface-2 transition-colors disabled:opacity-50"
+                  >
+                    <span className="flex items-center gap-2">
+                      <CalendarIcon className="h-3.5 w-3.5 text-primary" />
+                      Book a Room
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 text-muted" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/dashboard/bookings")}
+                    className="w-full flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-surface-2 transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <ListChecks className="h-3.5 w-3.5 text-primary" />
+                      Manage Bookings
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 text-muted" />
+                  </button>
+                </div>
+              </Card>
+            </aside>
+          )}
+
+          {/* Middle Calendar Grid Area */}
+          <div className="flex-1 min-w-0 w-full">
 
         {/* Schedule Grid Area */}
         {isLoadingResources || (isLoading && !isRefreshing && timetables.length === 0 && bookings.length === 0) ? (
@@ -977,7 +1064,7 @@ function CalendarView() {
                             <span
                               className={cn(
                                 "h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold transition-transform",
-                                isToday && "bg-btn-primary-bg text-btn-primary-text font-extrabold shadow-sm",
+                                isToday && "bg-primary text-white font-extrabold shadow-sm",
                                 isSelected && !isToday && "ring-2 ring-primary bg-primary/15 text-primary font-black",
                                 !isToday && !isSelected && (isCurrentMonth ? "text-foreground font-bold" : "text-muted/60 font-medium")
                               )}
@@ -999,13 +1086,13 @@ function CalendarView() {
                                 Full
                               </span>
                             ) : availability.isPartiallyBooked ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-2 text-foreground border border-border">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/35">
                                 {availability.availableHours}h Free
                               </span>
                             ) : availability.isPastDay ? (
                               <span className="text-[10px] text-muted/60 font-mono font-medium">Past</span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-2 text-foreground border border-border">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35">
                                 12h Open
                               </span>
                             )}
@@ -1115,50 +1202,51 @@ function CalendarView() {
             )}
 
             {/* ══════════════════════════════════════════════════════════
-                2. WEEK VIEW (7-Day Column Grid)
+                2. WEEK VIEW (7-Day Column Grid matching clean schedule UI)
                ══════════════════════════════════════════════════════════ */}
             {viewMode === "week" && (
               <div className="space-y-2">
-                <Card className="overflow-x-auto p-0 border-border" noPadding>
-                  <div className="min-w-[850px]">
+                <Card className="overflow-x-auto p-0 border border-border bg-surface shadow-xs rounded-xl" noPadding>
+                  <div className="min-w-[780px]">
                     {/* Day Header Row */}
-                    <div className="grid grid-cols-8 border-b border-border bg-surface-2/70 text-xs font-semibold text-foreground">
-                      <div className="p-3 text-center border-r border-border/60 text-muted uppercase tracking-wider text-[11px]">
-                        {facilityTz ? facilityTz.split("/").pop().replace(/_/g, " ") : "Local"} Time
+                    <div className="grid grid-cols-8 border-b border-border bg-surface-2/40 text-xs font-semibold text-foreground">
+                      <div className="p-3 text-center border-r border-border/50 text-muted uppercase tracking-wider text-[10px] flex items-center justify-center">
+                        {facilityTz ? facilityTz.split("/").pop().replace(/_/g, " ") : "Local"}
                       </div>
                       {weekDays.map((d, i) => {
                         const dayStr = d.toISOString().slice(0, 10);
                         const isToday = dayStr === todayStr;
                         const isSelected = dayStr === selectedDateStr;
-                        const isPastDay = dayStr < todayStr;
                         const dayName = new Intl.DateTimeFormat("en-US", {
                           weekday: "short",
                           timeZone: "UTC",
                         }).format(d);
-                        const dayNum = d.getUTCDate();
+                        const monName = new Intl.DateTimeFormat("en-US", {
+                          month: "short",
+                          timeZone: "UTC",
+                        }).format(d);
+                        const dayNum = String(d.getUTCDate()).padStart(2, "0");
                         return (
                           <div
                             key={i}
                             onClick={() => setSelectedDate(d)}
-                            className={cn(
-                              "p-3 text-center border-r border-border/60 last:border-r-0 transition-colors cursor-pointer",
-                              isToday && "bg-primary/10 text-primary-bright font-bold",
-                              isSelected && !isToday && "bg-surface-2/60 text-foreground font-bold",
-                              isPastDay && "opacity-80 bg-surface-2/30"
-                            )}
+                            className="p-2 text-center border-r border-border/50 last:border-r-0 transition-colors cursor-pointer flex items-center justify-center"
                           >
-                            <div className="flex items-center justify-center gap-1.5">
-                              <span className="block text-[11px] opacity-80 uppercase tracking-wider">{dayName}</span>
-                              {isToday && (
-                                <span className="px-1.5 py-0.2 rounded-full bg-primary/20 text-primary-bright text-[9px] font-bold uppercase tracking-wider">
-                                  Today
-                                </span>
+                            <div
+                              className={cn(
+                                "w-full rounded-lg py-1.5 px-2 transition-colors",
+                                isSelected
+                                  ? "bg-[#2563EB] text-white shadow-xs"
+                                  : isToday
+                                  ? "bg-[#2563EB]/10 text-[#2563EB] dark:text-blue-400"
+                                  : "hover:bg-surface-2 text-foreground"
                               )}
-                              {isPastDay && (
-                                <span className="text-[9px] text-muted opacity-60 font-mono">Past</span>
-                              )}
+                            >
+                              <div className="text-[11px] font-bold leading-tight">{dayName}</div>
+                              <div className={cn("text-[11px] leading-tight mt-0.5", isSelected ? "text-blue-100" : "text-muted")}>
+                                {monName} {dayNum}
+                              </div>
                             </div>
-                            <span className="text-sm font-semibold">{dayNum}</span>
                           </div>
                         );
                       })}
@@ -1168,15 +1256,24 @@ function CalendarView() {
                     <div className="divide-y divide-border/40">
                       {hours.map((hour) => {
                         const timeLabel = `${String(hour).padStart(2, "0")}:00`;
+                        const isNowHour = now.getHours() === hour;
                         return (
-                          <div key={hour} className="grid grid-cols-8 min-h-[64px]">
+                          <div key={hour} className="grid grid-cols-8 min-h-[60px] relative">
                             {/* Hour Label */}
-                            <div className="p-2 border-r border-border/60 text-[11px] font-mono text-muted text-center flex items-center justify-center bg-surface-2/20">
-                              {timeLabel}
+                            <div className="p-2 border-r border-border/50 text-[11px] font-mono text-muted text-center flex items-center justify-center bg-surface-2/15 relative">
+                              {isNowHour ? (
+                                <span className="px-2 py-0.5 rounded-full bg-[#2563EB] text-white font-bold text-[10px] shadow-xs">
+                                  {timeLabel}
+                                </span>
+                              ) : (
+                                timeLabel
+                              )}
                             </div>
 
                             {/* 7 Day Columns */}
                             {weekDays.map((dayDate, dayIdx) => {
+                              const dayColIso = dayDate.toISOString().slice(0, 10);
+                              const isSelectedCol = dayColIso === selectedDateStr;
                               const dayDateStr = new Intl.DateTimeFormat("en-CA", {
                                 timeZone: facilityTz,
                                 year: "numeric",
@@ -1212,14 +1309,15 @@ function CalendarView() {
                                   key={dayIdx}
                                   className={cn(
                                     "border-r border-border/40 last:border-r-0 p-1 relative transition-colors select-none",
+                                    isSelectedCol && "bg-[#2563EB]/[0.05]",
                                     isMaintenanceFacility && !matchingTt && !matchingBk
-                                      ? "bg-red-950/5 cursor-pointer hover:bg-red-950/15"
+                                      ? "bg-red-500/5 cursor-pointer hover:bg-red-500/10"
                                       : matchingHoliday && !matchingTt && !matchingBk
-                                      ? "bg-amber-950/20 border-amber-500/30 cursor-pointer"
+                                      ? "bg-amber-500/10 cursor-pointer"
                                       : isPastCell && !matchingTt && !matchingBk
-                                      ? "bg-surface-2/10 cursor-not-allowed opacity-60"
+                                      ? "opacity-65 cursor-not-allowed"
                                       : !matchingTt && !matchingBk
-                                      ? "hover:bg-primary/5 cursor-pointer group"
+                                      ? "hover:bg-[#2563EB]/[0.06] cursor-pointer group"
                                       : "cursor-pointer"
                                   )}
                                   onClick={() => {
@@ -1246,12 +1344,12 @@ function CalendarView() {
                                     <div
                                       data-timetable-entry={matchingTt.courseCode}
                                       className={cn(
-                                        "h-full w-full rounded-[var(--radius-sm)] p-1.5 border text-foreground flex flex-col justify-between shadow-xs transition-all hover:scale-[1.01] cursor-pointer",
+                                        "h-full w-full rounded-lg p-1.5 border border-l-[3px] flex flex-col justify-between shadow-xs transition-all hover:scale-[1.01] cursor-pointer",
                                         isCurrentCell
-                                          ? "bg-gradient-to-br from-primary/25 to-bg-surface border-primary-bright ring-1 ring-primary/40 shadow-md"
+                                          ? "bg-sky-500/20 border-sky-400 border-l-[#2563EB] text-sky-950 dark:text-sky-50 ring-1 ring-sky-400/40"
                                           : isPastCell
-                                          ? "bg-gradient-to-br from-primary/10 to-bg-primary border-primary/30 opacity-80"
-                                          : "bg-gradient-to-br from-primary/20 to-bg-surface border-primary/50"
+                                          ? "bg-sky-500/10 border-sky-300/60 dark:border-sky-500/30 border-l-sky-500/70 text-foreground/80 opacity-80"
+                                          : "bg-sky-500/15 border-sky-300/80 dark:border-sky-500/40 border-l-[#0284C7] text-sky-950 dark:text-sky-100"
                                       )}
                                       title={`Academic Timetable: ${matchingTt.courseCode} - ${matchingTt.courseTitle} (Click for details)`}
                                       onClick={(e) => {
@@ -1261,26 +1359,26 @@ function CalendarView() {
                                     >
                                       <div>
                                         <div className="flex items-center justify-between gap-1">
-                                          <span className="text-[11px] font-bold text-primary-bright truncate">
+                                          <span className="text-[11px] font-bold truncate">
                                             {matchingTt.courseCode}
                                           </span>
                                           <div className="flex items-center gap-1">
                                             {isCurrentCell && (
                                               <span className="relative flex h-2 w-2">
-                                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-                                                <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#2563EB] opacity-75"></span>
+                                                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#2563EB]"></span>
                                               </span>
                                             )}
-                                            <Lock className="h-3 w-3 text-primary-bright shrink-0" />
+                                            <Lock className="h-3 w-3 text-[#0284C7] dark:text-sky-300 shrink-0" />
                                           </div>
                                         </div>
-                                        <p className="text-[10px] text-foreground/90 truncate leading-tight font-medium">
+                                        <p className="text-[10px] opacity-90 truncate leading-tight font-medium">
                                           {matchingTt.courseTitle}
                                         </p>
                                       </div>
-                                      <div className="flex items-center justify-between text-[9px] text-muted pt-0.5">
+                                      <div className="flex items-center justify-between text-[9px] opacity-75 pt-0.5">
                                         <span className="truncate">{matchingTt.instructorName || "Curriculum"}</span>
-                                        <span className="font-mono text-primary-bright/80 shrink-0">
+                                        <span className="font-mono shrink-0">
                                           {new Date(matchingTt.startAt).getUTCHours()}:
                                           {String(new Date(matchingTt.startAt).getUTCMinutes()).padStart(2, "0")}
                                         </span>
@@ -1293,12 +1391,12 @@ function CalendarView() {
                                     <div
                                       data-booking-entry={matchingBk._id}
                                       className={cn(
-                                        "h-full w-full rounded-[var(--radius-sm)] p-1.5 border text-foreground flex flex-col justify-between transition-all hover:scale-[1.01] cursor-pointer",
-                                        isCurrentCell
-                                          ? "bg-emerald-500/25 border-emerald-400 ring-1 ring-emerald-400/40 shadow-xs"
-                                          : isPastCell
-                                          ? "bg-emerald-500/10 border-emerald-500/30 opacity-75"
-                                          : "bg-emerald-500/15 border-emerald-500/40"
+                                        "h-full w-full rounded-lg p-1.5 border flex flex-col justify-between transition-all hover:scale-[1.01] cursor-pointer shadow-xs",
+                                        matchingBk.user?._id === user?._id || matchingBk.user === user?._id
+                                          ? "bg-[#2563EB] border-[#1D4ED8] text-white"
+                                          : isCurrentCell
+                                          ? "bg-emerald-500/20 border-emerald-400 text-emerald-950 dark:text-emerald-100 ring-1 ring-emerald-400/40"
+                                          : "bg-violet-500/15 border-violet-400/50 text-violet-950 dark:text-violet-100"
                                       )}
                                       title={`Reservation: ${matchingBk.title} (Click for details)`}
                                       onClick={(e) => {
@@ -1307,13 +1405,13 @@ function CalendarView() {
                                       }}
                                     >
                                       <div className="flex items-center justify-between gap-1">
-                                        <span className="text-[11px] font-semibold text-emerald-400 truncate">
+                                        <span className="text-[11px] font-semibold truncate">
                                           {matchingBk.title}
                                         </span>
-                                        <CalendarCheck className="h-3 w-3 text-emerald-400 shrink-0" />
+                                        <CalendarCheck className="h-3 w-3 shrink-0 opacity-90" />
                                       </div>
-                                      <div className="flex items-center justify-between text-[9px] text-muted">
-                                        <span className="text-emerald-300 font-medium">{matchingBk.status}</span>
+                                      <div className="flex items-center justify-between text-[9px] opacity-85">
+                                        <span className="font-medium">{matchingBk.status}</span>
                                         <span className="font-mono">
                                           {new Date(matchingBk.startAt).getUTCHours()}:
                                           {String(new Date(matchingBk.startAt).getUTCMinutes()).padStart(2, "0")}
@@ -1325,15 +1423,15 @@ function CalendarView() {
                                   {/* 3. Official Campus Holiday Closure */}
                                   {matchingHoliday && !matchingTt && !matchingBk && (
                                     <div
-                                      className="h-full w-full rounded-[var(--radius-sm)] p-1.5 border border-amber-500/40 bg-amber-950/25 text-amber-200 flex flex-col justify-center items-center text-center shadow-xs cursor-not-allowed select-none"
+                                      className="h-full w-full rounded-lg p-1.5 border border-amber-400/50 bg-amber-500/15 text-amber-800 dark:text-amber-200 flex flex-col justify-center items-center text-center shadow-xs cursor-not-allowed select-none"
                                       title={`Campus Closed: ${matchingHoliday.name} (${
                                         matchingHoliday.reason || "Official Holiday"
                                       })`}
                                     >
-                                      <span className="text-[10px] font-bold tracking-wide uppercase text-amber-400">
+                                      <span className="text-[10px] font-bold tracking-wide uppercase">
                                         Holiday
                                       </span>
-                                      <span className="text-[9px] text-amber-300/80 truncate max-w-full">
+                                      <span className="text-[9px] opacity-85 truncate max-w-full">
                                         {matchingHoliday.name}
                                       </span>
                                     </div>
@@ -1583,6 +1681,8 @@ function CalendarView() {
             )}
           </div>
         )}
+          </div>
+        </div>
 
         {/* Timetable Class Detail Modal */}
         <TimetableDetailModal
