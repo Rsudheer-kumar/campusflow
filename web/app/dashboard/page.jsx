@@ -11,42 +11,22 @@ import {
   Compass,
   RefreshCw,
   ShieldCheck,
-  Wrench,
   ArrowRight,
   AlertCircle,
-  AlertTriangle,
   CheckCircle2,
-  Settings,
   Plus,
   Sparkles,
-  MapPin,
-  Users,
+  X,
 } from "lucide-react";
 import { PageContainer } from "@/components/layout";
-import { Card, Badge, Button, Skeleton } from "@/components/ui";
+import { Badge, Skeleton } from "@/components/ui";
 import { CampusWorkspace } from "@/components/campus/campus-workspace";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
-/**
- * Valid active reservation states under the authoritative CampusFlow finite-state machine.
- * Terminal states (COMPLETED, CANCELLED, REJECTED, EXPIRED, NO_SHOW) are excluded from upcoming active agendas.
- */
 const ACTIVE_RESERVATION_STATES = Object.freeze(["CONFIRMED", "PENDING", "CHECKED_IN"]);
-
-/**
- * Roles permitted to access the multi-tier pending approvals queue (/api/approvals/pending).
- */
 const REVIEWER_ROLES = Object.freeze(["ADMIN", "FACILITY_MANAGER", "DEPARTMENT_HEAD", "FACULTY"]);
 
-/**
- * Resolves the institutional or user display timezone.
- * Priority:
- * 1. Explicit user preferences (user.preferences.timezone)
- * 2. Institutional default via environment (NEXT_PUBLIC_DEFAULT_TIMEZONE)
- * 3. Client browser runtime environment (Intl.DateTimeFormat)
- * 4. Authoritative fallback ("UTC")
- */
 function resolveInstitutionalTimezone(user) {
   if (user?.preferences?.timezone && typeof user.preferences.timezone === "string") {
     return user.preferences.timezone.trim();
@@ -71,9 +51,6 @@ function resolveInstitutionalTimezone(user) {
   return "UTC";
 }
 
-/**
- * Extracts zoned calendar date and clock parts in a specified IANA timezone.
- */
 function getZonedParts(date, timeZone) {
   const formatter = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -97,16 +74,11 @@ function getZonedParts(date, timeZone) {
   };
 }
 
-/**
- * Converts a local calendar date string (YYYY-MM-DD) and a local 24-hr time string (00:00 - 24:00)
- * in an authoritative IANA timezone into an exact UTC Date instance, with two-pass DST verification.
- */
 function zonedTimeToUtc(dateStr, timeStr, timeZone) {
   const [origYear, origMonth, origDay] = dateStr.split("-").map(Number);
   let year = origYear;
   let month = origMonth;
   let day = origDay;
-
   let hours;
   let minutes;
 
@@ -138,10 +110,6 @@ function zonedTimeToUtc(dateStr, timeStr, timeZone) {
   return new Date(result.getTime() - verifyDiff);
 }
 
-/**
- * Computes the start [00:00) and end [24:00) exact UTC boundaries for "Today"
- * in the specified authoritative timezone.
- */
 function getTodayBoundsInTimezone(now = new Date(), timeZone = "UTC") {
   const parts = getZonedParts(now, timeZone);
   const dateStr = `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
@@ -166,10 +134,10 @@ function formatRole(role) {
 
 function formatHeaderDate(date = new Date(), timeZone = "UTC") {
   return new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
+    weekday: "short",
+    month: "short",
     day: "numeric",
+    year: "numeric",
     timeZone,
   }).format(date);
 }
@@ -227,10 +195,8 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const timeZone = useMemo(() => resolveInstitutionalTimezone(user), [user]);
 
-  // Section Data State
   const [rawBookings, setRawBookings] = useState([]);
   const [activeResourcesTotal, setActiveResourcesTotal] = useState(null);
-  const [maintenanceResourcesTotal, setMaintenanceResourcesTotal] = useState(null);
   const [pendingApprovalsTotal, setPendingApprovalsTotal] = useState(null);
   const [campusMetrics, setCampusMetrics] = useState({
     available: null,
@@ -240,8 +206,8 @@ export default function DashboardPage() {
     total: null,
   });
   const [workspaceRefreshKey, setWorkspaceRefreshKey] = useState(0);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
 
-  // Independent Section Loading & Error State
   const [sectionStatus, setSectionStatus] = useState({
     bookings: { isLoading: true, error: null },
     activeResources: { isLoading: true, error: null },
@@ -257,26 +223,21 @@ export default function DashboardPage() {
   }, [user]);
 
   const [lastFetchedAt, setLastFetchedAt] = useState(() => Date.now());
-  const [scheduleTab, setScheduleTab] = useState("UPCOMING"); // "UPCOMING" | "TODAY"
+  const [scheduleTab, setScheduleTab] = useState("UPCOMING");
 
-  // Load Dashboard Data with Promise.allSettled for isolated error handling
   const loadDashboardData = useCallback(async () => {
     const currentRequestId = ++requestIdRef.current;
 
-    // Reset error states while loading
-    setSectionStatus((prev) => ({
+    setSectionStatus({
       bookings: { isLoading: true, error: null },
       activeResources: { isLoading: true, error: null },
       maintenanceResources: { isLoading: true, error: null },
       approvals: { isLoading: true, error: null },
-    }));
+    });
 
-    // Build concurrent promises using existing authorized API client methods
     const bookingsPromise = api.bookings.list({ limit: 50 });
     const activeResPromise = api.resources.list({ status: "ACTIVE", limit: 1 });
     const maintResPromise = api.resources.list({ status: "MAINTENANCE", limit: 1 });
-
-    // Reviewers query the institution/department approval queue; non-reviewers skip to avoid 403 Forbidden
     const approvalsPromise = isReviewer
       ? api.approvals.getPending({ limit: 1 })
       : Promise.resolve(null);
@@ -289,10 +250,8 @@ export default function DashboardPage() {
         approvalsPromise,
       ]);
 
-    // Ignore if a newer request was dispatched or component unmounted
     if (currentRequestId !== requestIdRef.current) return;
 
-    // 1. Process Bookings
     if (bookingsResult.status === "fulfilled") {
       const list = bookingsResult.value?.bookings || bookingsResult.value?.items || [];
       setRawBookings(list);
@@ -301,16 +260,16 @@ export default function DashboardPage() {
         bookings: { isLoading: false, error: null },
       }));
     } else {
-      const errMsg =
-        bookingsResult.reason?.message || "Failed to load reservations";
       setRawBookings([]);
       setSectionStatus((prev) => ({
         ...prev,
-        bookings: { isLoading: false, error: errMsg },
+        bookings: {
+          isLoading: false,
+          error: bookingsResult.reason?.message || "Failed to load reservations",
+        },
       }));
     }
 
-    // 2. Process Operational Facilities
     if (activeResult.status === "fulfilled") {
       const total =
         typeof activeResult.value?.total === "number" ? activeResult.value.total : 0;
@@ -320,35 +279,31 @@ export default function DashboardPage() {
         activeResources: { isLoading: false, error: null },
       }));
     } else {
-      const errMsg =
-        activeResult.reason?.message || "Failed to load operational catalogue count";
       setActiveResourcesTotal(null);
       setSectionStatus((prev) => ({
         ...prev,
-        activeResources: { isLoading: false, error: errMsg },
+        activeResources: {
+          isLoading: false,
+          error: activeResult.reason?.message || "Failed to load facilities",
+        },
       }));
     }
 
-    // 3. Process Maintenance Facilities
     if (maintResult.status === "fulfilled") {
-      const total =
-        typeof maintResult.value?.total === "number" ? maintResult.value.total : 0;
-      setMaintenanceResourcesTotal(total);
       setSectionStatus((prev) => ({
         ...prev,
         maintenanceResources: { isLoading: false, error: null },
       }));
     } else {
-      const errMsg =
-        maintResult.reason?.message || "Failed to load maintenance records count";
-      setMaintenanceResourcesTotal(null);
       setSectionStatus((prev) => ({
         ...prev,
-        maintenanceResources: { isLoading: false, error: errMsg },
+        maintenanceResources: {
+          isLoading: false,
+          error: maintResult.reason?.message || "Failed to load maintenance status",
+        },
       }));
     }
 
-    // 4. Process Approvals
     if (isReviewer) {
       if (approvalsResult.status === "fulfilled") {
         const total =
@@ -361,16 +316,16 @@ export default function DashboardPage() {
           approvals: { isLoading: false, error: null },
         }));
       } else {
-        const errMsg =
-          approvalsResult.reason?.message || "Failed to load pending approvals queue";
         setPendingApprovalsTotal(null);
         setSectionStatus((prev) => ({
           ...prev,
-          approvals: { isLoading: false, error: errMsg },
+          approvals: {
+            isLoading: false,
+            error: approvalsResult.reason?.message || "Failed to load approvals",
+          },
         }));
       }
     } else {
-      // Non-reviewer: marked complete; count is derived below from user's own bookings
       setSectionStatus((prev) => ({
         ...prev,
         approvals: { isLoading: false, error: null },
@@ -381,7 +336,6 @@ export default function DashboardPage() {
     setIsRefreshing(false);
   }, [isReviewer]);
 
-  // Initial load with cleanup to prevent cascading render warnings in React 19
   useEffect(() => {
     let ignore = false;
     const timer = setTimeout(() => {
@@ -396,12 +350,12 @@ export default function DashboardPage() {
   }, [loadDashboardData]);
 
   const handleRefresh = () => {
+    setBannerDismissed(false);
     setIsRefreshing(true);
     setWorkspaceRefreshKey((k) => k + 1);
     loadDashboardData();
   };
 
-  // Deduplicate bookings by ID and enforce user ownership filter
   const userBookings = useMemo(() => {
     const map = new Map();
     for (const b of rawBookings) {
@@ -412,8 +366,6 @@ export default function DashboardPage() {
     }
     const deduped = Array.from(map.values());
 
-    // If user identity is known, ensure we only present the authenticated user's own bookings
-    // (This guarantees that even if a privileged account receives multi-user lists, the dashboard displays personal schedule)
     if (user?.id) {
       return deduped.filter((b) => {
         const bUserId =
@@ -424,7 +376,6 @@ export default function DashboardPage() {
     return deduped;
   }, [rawBookings, user]);
 
-  // Calculate Today's Schedule using exact IANA timezone boundaries & half-open interval overlap
   const todayScheduleData = useMemo(() => {
     const refDate = new Date(lastFetchedAt);
     const bounds = getTodayBoundsInTimezone(refDate, timeZone);
@@ -437,8 +388,6 @@ export default function DashboardPage() {
         const bStartMs = new Date(b.startAt).getTime();
         const bEndMs = new Date(b.endAt).getTime();
         if (isNaN(bStartMs) || isNaN(bEndMs)) return false;
-
-        // Half-open interval overlap calculus: [bStart, bEnd) overlaps [startMs, endMs)
         return bStartMs < endMs && bEndMs > startMs;
       })
       .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
@@ -449,21 +398,18 @@ export default function DashboardPage() {
     };
   }, [userBookings, timeZone, lastFetchedAt]);
 
-  // Filter Upcoming Reservations (future ending, active lifecycle status, sorted chronologically ascending)
   const upcomingBookings = useMemo(() => {
     const nowMs = lastFetchedAt;
     return userBookings
       .filter((b) => {
         if (!ACTIVE_RESERVATION_STATES.includes(b.status)) return false;
-        const bStartMs = new Date(b.startAt).getTime();
         const bEndMs = new Date(b.endAt).getTime();
-        if (isNaN(bStartMs) || isNaN(bEndMs)) return false;
+        if (isNaN(bEndMs)) return false;
         return bEndMs > nowMs;
       })
       .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
   }, [userBookings, lastFetchedAt]);
 
-  // Derive pending count for standard users from their own verified bookings
   const displayedPendingCount = useMemo(() => {
     if (isReviewer) {
       return pendingApprovalsTotal;
@@ -474,685 +420,580 @@ export default function DashboardPage() {
     return userBookings.filter((b) => b.status === "PENDING").length;
   }, [isReviewer, pendingApprovalsTotal, userBookings, sectionStatus.bookings.error]);
 
-  // Partial failure detection: check if any section failed while at least one succeeded
   const partialFailures = useMemo(() => {
     const errors = [];
     if (sectionStatus.bookings.error) {
-      errors.push({ section: "User Bookings", message: sectionStatus.bookings.error });
+      errors.push({ shortLabel: "Bookings", message: sectionStatus.bookings.error });
     }
     if (sectionStatus.activeResources.error) {
-      errors.push({ section: "Active Facilities", message: sectionStatus.activeResources.error });
+      errors.push({ shortLabel: "Facilities", message: sectionStatus.activeResources.error });
     }
     if (sectionStatus.maintenanceResources.error) {
-      errors.push({ section: "Maintenance Records", message: sectionStatus.maintenanceResources.error });
+      errors.push({ shortLabel: "Maintenance", message: sectionStatus.maintenanceResources.error });
     }
     if (isReviewer && sectionStatus.approvals.error) {
-      errors.push({ section: "Approvals Queue", message: sectionStatus.approvals.error });
+      errors.push({ shortLabel: "Approvals", message: sectionStatus.approvals.error });
     }
     return errors;
   }, [sectionStatus, isReviewer]);
 
-  return (
-    <div className="min-h-full py-6 sm:py-8 grid-background">
-      <PageContainer className="space-y-6 max-w-[1600px] mx-auto">
-        {/* ─── Page Header: Clean, Welcoming, Action-Focused ─── */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border/60">
+  // Right column stack (35% width) aligned evenly beside Left Column (Building Room Inspector + Guidelines)
+  const rightStackContent = (
+    <>
+      {/* 1. My Schedule & Bookings */}
+      <div className="dash-card rounded-2xl p-5 flex-1 flex flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[var(--dash-border)] shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-lg bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] text-[var(--dash-text)] flex items-center justify-center shrink-0">
+              <CalendarCheck className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+                My Schedule &amp; Bookings
+              </h2>
+              <p className="text-[11px] text-[var(--dash-text-meta)]">
+                Upcoming reservations &amp; agenda
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/dashboard/bookings"
+            className="text-xs text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] font-medium inline-flex items-center gap-1 transition-colors"
+          >
+            <span>All ({userBookings.length})</span>
+            <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+
+        {/* Compact Switcher */}
+        <div className="mt-3.5 flex items-center bg-[var(--dash-card-subtle)] p-1 rounded-xl border border-[var(--dash-border)] text-xs shrink-0">
+          <button
+            type="button"
+            onClick={() => setScheduleTab("UPCOMING")}
+            className={`flex-1 py-1.5 px-3 rounded-lg font-medium transition-all cursor-pointer ${
+              scheduleTab === "UPCOMING"
+                ? "bg-[var(--dash-nav-active-bg)] border border-[var(--dash-nav-active-border)] text-[var(--dash-nav-active-text)] font-semibold shadow-xs"
+                : "text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
+            }`}
+          >
+            Upcoming ({upcomingBookings.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setScheduleTab("TODAY")}
+            className={`flex-1 py-1.5 px-3 rounded-lg font-medium transition-all cursor-pointer ${
+              scheduleTab === "TODAY"
+                ? "bg-[var(--dash-nav-active-bg)] border border-[var(--dash-nav-active-border)] text-[var(--dash-nav-active-text)] font-semibold shadow-xs"
+                : "text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
+            }`}
+          >
+            Today ({todayScheduleData.items.length})
+          </button>
+        </div>
+
+        <div className="pt-3.5 flex-1 flex flex-col">
+          {sectionStatus.bookings.isLoading ? (
+            <div className="space-y-2.5">
+              <Skeleton className="h-14 w-full rounded-xl" />
+              <Skeleton className="h-14 w-full rounded-xl" />
+            </div>
+          ) : sectionStatus.bookings.error ? (
+            <div className="flex-1 flex flex-col justify-center">
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2 text-xs">
+                <span className="truncate">{sectionStatus.bookings.error}</span>
+                <button
+                  type="button"
+                  onClick={handleRefresh}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-medium text-[11px] shrink-0 transition-colors cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
+          ) : scheduleTab === "UPCOMING" ? (
+            upcomingBookings.length > 0 ? (
+              <div className="space-y-2.5">
+                {upcomingBookings.slice(0, 4).map((b) => {
+                  const resObj = typeof b.resource === "object" && b.resource ? b.resource : null;
+                  const resName = resObj?.name || "Campus Facility";
+                  const resCode = resObj?.code || "RES";
+                  const intervalStr = formatBookingInterval(b.startAt, b.endAt, timeZone);
+
+                  return (
+                    <div
+                      key={b._id || b.id}
+                      className="p-3 rounded-xl bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] hover:bg-[var(--dash-card-hover)] hover:border-[var(--dash-border-hover)] transition-all flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--dash-card)] border border-[var(--dash-border)] text-[var(--dash-text)]">
+                            {resCode}
+                          </span>
+                          <span className="text-xs font-medium text-[var(--dash-text)] truncate">
+                            {b.title || resName}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[11px] text-[var(--dash-text-meta)] font-mono">
+                          <Clock className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{intervalStr}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge
+                          variant={
+                            b.status === "CONFIRMED" || b.status === "CHECKED_IN"
+                              ? "available"
+                              : b.status === "PENDING"
+                              ? "pending"
+                              : "neutral"
+                          }
+                          dot
+                        >
+                          {b.status}
+                        </Badge>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex-1 p-5 text-center rounded-xl bg-[var(--dash-card-subtle)] border border-dashed border-[var(--dash-border)] flex flex-col items-center justify-center">
+                <CalendarDays className="h-5 w-5 text-[var(--dash-text-secondary)] mb-2" />
+                <p className="text-xs font-semibold text-[var(--dash-text)]">No upcoming bookings</p>
+                <p className="text-[11px] text-[var(--dash-text-meta)] mt-1 mb-3.5 max-w-[240px]">
+                  Reserve a lab, lecture hall, or seminar room to see it listed here.
+                </p>
+                <Link
+                  href="/dashboard/calendar"
+                  className="dash-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Book a Room</span>
+                </Link>
+              </div>
+            )
+          ) : todayScheduleData.items.length > 0 ? (
+            <div className="space-y-2.5">
+              {todayScheduleData.items.map((b) => {
+                const resObj = typeof b.resource === "object" && b.resource ? b.resource : null;
+                const resName = resObj?.name || "Campus Facility";
+                const resCode = resObj?.code || "RES";
+                const sTime = formatTimeOnly(b.startAt, timeZone);
+                const eTime = formatTimeOnly(b.endAt, timeZone);
+
+                return (
+                  <div
+                    key={b._id || b.id}
+                    className="p-3 rounded-xl bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] hover:bg-[var(--dash-card-hover)] hover:border-[var(--dash-border-hover)] transition-all flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--dash-card)] border border-[var(--dash-border)] text-[var(--dash-text)]">
+                          {resCode}
+                        </span>
+                        <span className="text-xs font-medium text-[var(--dash-text)] truncate">
+                          {b.title || resName}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[11px] text-[var(--dash-text-meta)] font-mono">
+                        <Clock className="h-3 w-3 shrink-0" />
+                        <span>{sTime} – {eTime} ({timeZone})</span>
+                      </div>
+                    </div>
+
+                    <Link
+                      href={`/dashboard/calendar?resourceId=${resObj?._id || (typeof b.resource === "object" ? b.resource?._id : b.resource)}&date=${b.startAt}`}
+                      className="px-2.5 py-1 rounded-lg bg-[var(--dash-card)] border border-[var(--dash-border)] hover:border-[var(--dash-border-hover)] text-[var(--dash-text)] text-[11px] font-medium shrink-0 transition-colors"
+                    >
+                      View
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex-1 p-5 text-center rounded-xl bg-[var(--dash-card-subtle)] border border-dashed border-[var(--dash-border)] flex flex-col items-center justify-center">
+              <CheckCircle2 className="h-5 w-5 text-emerald-500 mb-2" />
+              <p className="text-xs font-semibold text-[var(--dash-text)]">Agenda clear today</p>
+              <p className="text-[11px] text-[var(--dash-text-meta)] mt-1 mb-3.5">
+                {todayScheduleData.todayDateStr} has no conflicting sessions.
+              </p>
+              <Link
+                href="/dashboard/calendar"
+                className="dash-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Book a Slot</span>
+              </Link>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 2. Quick Room Finder */}
+      <div className="dash-card rounded-2xl p-5 shrink-0">
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+            Quick Room Finder
+          </h2>
+          <Link
+            href="/dashboard/resources"
+            className="text-xs text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] font-medium transition-colors"
+          >
+            View All &rarr;
+          </Link>
+        </div>
+        <p className="text-[11px] text-[var(--dash-text-meta)] mb-3.5">
+          Fast 1-click booking for popular campus spaces.
+        </p>
+
+        <div className="space-y-2.5">
+          {[
+            { code: "LAB-301", name: "AI & Robotics Lab", meta: "Turing Center • Floor 3 • 45 seats" },
+            { code: "LH-102", name: "Hopper Lecture Hall", meta: "Hopper Complex • Floor 1 • 80 seats" },
+            { code: "SEM-204", name: "Executive Seminar Room", meta: "Innovation Center • Floor 2 • 25 seats" },
+          ].map((room) => (
+            <div
+              key={room.code}
+              className="p-3 rounded-xl bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] hover:bg-[var(--dash-card-hover)] hover:border-[var(--dash-border-hover)] transition-all flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--dash-card)] text-[var(--dash-text)] border border-[var(--dash-border)]">
+                    {room.code}
+                  </span>
+                  <span className="text-xs font-medium text-[var(--dash-text)] truncate">
+                    {room.name}
+                  </span>
+                </div>
+                <div className="text-[11px] text-[var(--dash-text-meta)] truncate">{room.meta}</div>
+              </div>
+              <Link
+                href={`/dashboard/calendar?resourceId=${room.code}`}
+                className="px-3 py-1.5 rounded-lg bg-[var(--dash-card)] hover:bg-[var(--dash-btn-bg)] text-[var(--dash-text)] hover:text-[var(--dash-btn-text)] border border-[var(--dash-border)] text-xs font-medium shrink-0 transition-all"
+              >
+                Book
+              </Link>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+
+  // Left footer bar placed under Building Room Inspector so left (65%) & right (35%) columns finish level
+  const leftFooterContent = isReviewer ? (
+    <div className="dash-card rounded-2xl p-5 shrink-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="h-4 w-4 text-[var(--dash-text)] shrink-0" />
+            <h2 className="text-sm font-semibold text-[var(--dash-text)]">Approver Oversight</h2>
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono font-semibold text-amber-600 dark:text-amber-400">
+              {pendingApprovalsTotal !== null ? `${pendingApprovalsTotal} pending` : "0 pending"}
+            </span>
+          </div>
+          <p className="text-xs text-[var(--dash-text-meta)]">
+            Multi-tier reservation governance and departmental review queue.
+          </p>
+        </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <Link
+            href="/dashboard/approval-policies"
+            className="px-3 py-1.5 rounded-lg bg-[var(--dash-card-subtle)] hover:bg-[var(--dash-card-hover)] border border-[var(--dash-border)] text-xs font-medium text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] transition-colors"
+          >
+            Policies
+          </Link>
+          <Link
+            href="/dashboard/approvals"
+            className="dash-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-xs"
+          >
+            <span>Open Queue</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div className="dash-card rounded-2xl p-5 shrink-0">
+      <div className="flex items-center justify-between gap-2 mb-3.5">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-[var(--dash-text-secondary)]" />
+          <h2 className="text-sm font-semibold text-[var(--dash-text)]">Booking Guidelines</h2>
+        </div>
+        <Link
+          href="/dashboard/bookings"
+          className="text-xs text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] font-medium transition-colors"
+        >
+          My Bookings &rarr;
+        </Link>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-[var(--dash-text-secondary)]">
+        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--dash-card-subtle)] border border-[var(--dash-border)]">
+          <Clock className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
           <div>
-            <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+            <div className="text-[var(--dash-text)] font-medium">15-Min QR Check-In</div>
+            <p className="text-[11px] text-[var(--dash-text-meta)] mt-0.5 leading-relaxed">
+              Scan at the door upon arrival to keep your reserved slot active.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--dash-card-subtle)] border border-[var(--dash-border)]">
+          <ShieldCheck className="h-4 w-4 text-[var(--dash-text-secondary)] shrink-0 mt-0.5" />
+          <div>
+            <div className="text-[var(--dash-text)] font-medium">Two-Step Approval</div>
+            <p className="text-[11px] text-[var(--dash-text-meta)] mt-0.5 leading-relaxed">
+              Student facility requests route automatically for department sign-off.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-full py-6 sm:py-7 bg-[var(--dash-canvas)] text-[var(--dash-text)] transition-colors duration-200">
+      <PageContainer className="space-y-5 max-w-[1600px] mx-auto">
+        {/* ─── 1. STREAMLINED TOP HEADER BAR ─── */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[var(--dash-chrome-border)]">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-semibold tracking-tight text-[var(--dash-text)]">
                 {user?.name ? `Welcome back, ${user.name}` : "Welcome to CampusFlow"}
               </h1>
               {user?.roles?.[0] && (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 border border-primary/20 text-primary-bright">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] text-[var(--dash-text-secondary)]">
                   {formatRole(user.roles[0])}
                 </span>
               )}
             </div>
-            <p className="text-sm text-muted">
+            <p className="text-sm text-[var(--dash-text-secondary)] mt-1">
               Manage your bookings, explore campus facilities, and check live room availability.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Live Date / Timezone Pill */}
+          {/* Right-Aligned Horizontal Action Cluster */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {/* Date & UTC Pill */}
             <div
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-2/60 border border-border/80 text-xs font-medium text-muted font-mono"
+              className="flex items-center gap-2 h-9 px-3 rounded-xl bg-[var(--dash-card)] border border-[var(--dash-border)] text-xs font-mono text-[var(--dash-text-secondary)]"
               title={`Institutional display timezone: ${timeZone}`}
               suppressHydrationWarning
             >
-              <Calendar className="h-4 w-4 text-primary shrink-0" />
+              <Calendar className="h-3.5 w-3.5 text-[var(--dash-text-secondary)] shrink-0" />
               <span suppressHydrationWarning>{formatHeaderDate(new Date(), timeZone)}</span>
-              <span suppressHydrationWarning className="px-1.5 py-0.5 rounded bg-surface border border-border/60 text-[10px] text-foreground font-semibold">
+              <span
+                suppressHydrationWarning
+                className="px-1.5 py-0.5 rounded bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] text-[10px] text-[var(--dash-text)] font-semibold"
+              >
                 {timeZone === "UTC" ? "UTC" : timeZone.split("/").pop().replace(/_/g, " ")}
               </span>
             </div>
 
-            {/* Primary Action Buttons */}
-            <Link href="/dashboard/calendar">
-              <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />}>
-                Book a Room
-              </Button>
+            {/* + Book a Room Primary CTA */}
+            <Link
+              href="/dashboard/calendar"
+              className="dash-btn-primary inline-flex items-center gap-1.5 h-9 px-4 rounded-xl font-semibold text-xs active:scale-[0.98]"
+            >
+              <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+              <span>Book a Room</span>
             </Link>
 
-            <Link href="/dashboard/resources">
-              <Button size="sm" variant="secondary" icon={<Building2 className="h-4 w-4" />}>
-                All Facilities
-              </Button>
+            {/* All Facilities Secondary CTA */}
+            <Link
+              href="/dashboard/resources"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[var(--dash-card)] border border-[var(--dash-border)] hover:bg-[var(--dash-card-hover)] hover:border-[var(--dash-border-hover)] text-[var(--dash-text)] font-medium text-xs transition-all active:scale-[0.98]"
+            >
+              <Building2 className="h-3.5 w-3.5 text-[var(--dash-text-secondary)]" />
+              <span>All Facilities</span>
             </Link>
 
-            {/* Manual Refresh Button */}
+            {/* Compact Refresh Icon Button */}
             <button
               type="button"
               onClick={handleRefresh}
               disabled={isRefreshing || Object.values(sectionStatus).some((s) => s.isLoading)}
               aria-label="Refresh dashboard metrics"
               title="Refresh dashboard metrics"
-              className="p-2 rounded-xl bg-surface hover:bg-surface-2 text-muted hover:text-foreground border border-border transition-colors disabled:opacity-50"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--dash-card)] hover:bg-[var(--dash-card-hover)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] border border-[var(--dash-border)] hover:border-[var(--dash-border-hover)] transition-all disabled:opacity-50 cursor-pointer"
             >
-              <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin text-primary" : ""}`} />
+              <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin text-[var(--dash-text)]" : ""}`} />
             </button>
           </div>
         </div>
 
-        {/* ─── Partial Failure / Connectivity Alert ─── */}
-        {partialFailures.length > 0 && (
-          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs space-y-1.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-semibold text-amber-200">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>Partial Connectivity Notice: Some dashboard metrics could not be loaded</span>
-              </div>
+        {/* ─── 2. COMPACT SINGLE-LINE CONNECTIVITY STATUS BAR ─── */}
+        {partialFailures.length > 0 && !bannerDismissed && (
+          <div
+            role="status"
+            className="min-h-[40px] px-4 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3 text-xs"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="truncate text-amber-800 dark:text-amber-200/90">
+                <strong className="font-medium text-amber-900 dark:text-amber-300">
+                  {partialFailures.length} {partialFailures.length === 1 ? "service" : "services"} offline
+                </strong>{" "}
+                <span className="text-amber-700 dark:text-amber-200/70">
+                  ({partialFailures.map((pf) => pf.shortLabel).join(", ")})
+                </span>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={handleRefresh}
-                className="underline hover:text-white font-medium"
+                className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/25 text-amber-900 dark:text-amber-200 text-[11px] font-medium transition-colors cursor-pointer"
               >
                 Retry All
               </button>
+              <button
+                type="button"
+                onClick={() => setBannerDismissed(true)}
+                aria-label="Dismiss status notice"
+                className="p-1 rounded-md text-amber-700 dark:text-amber-300/70 hover:text-amber-950 dark:hover:text-amber-100 hover:bg-amber-500/15 transition-colors cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
-            <ul className="list-disc list-inside space-y-0.5 text-amber-300/90 pl-1">
-              {partialFailures.map((pf) => (
-                <li key={pf.section}>
-                  <span className="font-semibold text-amber-200">{pf.section}:</span> {pf.message}
-                </li>
-              ))}
-            </ul>
           </div>
         )}
 
-        {/* ─── 4 Streamlined Stat Cards ─── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Card 1: Available Rooms */}
+        {/* ─── 3. 4-COLUMN KPI METRIC STRIP ─── */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* KPI 1: Available Rooms */}
           <Link href="/dashboard/resources" className="block group">
-            <Card className="h-full border-border/80 hover:border-emerald-500/40 transition-all p-4 flex flex-col justify-between shadow-sm group-hover:shadow-md bg-surface/90">
+            <div className="dash-card dash-card-interactive h-full min-h-[136px] rounded-2xl p-4 sm:p-5 flex flex-col justify-between group-hover:-translate-y-0.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <span className="text-[11px] font-semibold text-muted uppercase tracking-wider">
+                  <span className="text-[11px] font-medium tracking-wider text-[var(--dash-text-secondary)] uppercase block">
                     Available Rooms
                   </span>
-                  <div className="text-2xl font-extrabold text-foreground mt-1">
+                  <div className="mt-2.5 text-[36px] leading-none font-bold tracking-tight tabular-nums text-[var(--dash-text)]">
                     {campusMetrics.available !== null ? (
-                      <span className="text-emerald-400 font-mono">{campusMetrics.available}</span>
+                      campusMetrics.available
                     ) : (
-                      <span className="text-muted">—</span>
+                      <span className="text-[var(--dash-text-meta)]">—</span>
                     )}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 shrink-0">
-                  <CheckCircle2 className="h-5 w-5" />
+                <div className="h-8 w-8 rounded-lg bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] text-emerald-500 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="h-4 w-4" />
                 </div>
               </div>
-              <div className="flex items-center justify-between text-[11px] text-muted pt-2 border-t border-border/40 mt-3">
+              <div className="flex items-center justify-between text-[11px] text-[var(--dash-text-meta)] group-hover:text-[var(--dash-text-secondary)] pt-3 mt-3 border-t border-[var(--dash-border)] transition-colors">
                 <span>Open for reservation</span>
-                <span className="text-emerald-400 group-hover:translate-x-0.5 transition-transform flex items-center">
-                  <ArrowRight className="h-3 w-3" />
-                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--dash-text-meta)] group-hover:text-[var(--dash-text)] group-hover:translate-x-0.5 transition-all" />
               </div>
-            </Card>
+            </div>
           </Link>
 
-          {/* Card 2: My Bookings */}
+          {/* KPI 2: My Bookings */}
           <Link href="/dashboard/bookings" className="block group">
-            <Card className="h-full border-border/80 hover:border-primary/40 transition-all p-4 flex flex-col justify-between shadow-sm group-hover:shadow-md bg-surface/90">
+            <div className="dash-card dash-card-interactive h-full min-h-[136px] rounded-2xl p-4 sm:p-5 flex flex-col justify-between group-hover:-translate-y-0.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <span className="text-[11px] font-semibold text-muted uppercase tracking-wider">
+                  <span className="text-[11px] font-medium tracking-wider text-[var(--dash-text-secondary)] uppercase block">
                     My Bookings
                   </span>
-                  <div className="text-2xl font-extrabold text-foreground mt-1">
+                  <div className="mt-2.5 text-[36px] leading-none font-bold tracking-tight tabular-nums text-[var(--dash-text)]">
                     {sectionStatus.bookings.isLoading ? (
-                      <Skeleton className="h-8 w-10" />
+                      <Skeleton className="h-9 w-12" />
                     ) : (
-                      <span className="text-primary-bright font-mono">{upcomingBookings.length}</span>
+                      upcomingBookings.length
                     )}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-primary-bright shrink-0">
-                  <CalendarCheck className="h-5 w-5" />
+                <div className="h-8 w-8 rounded-lg bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] text-[var(--dash-text)] flex items-center justify-center shrink-0">
+                  <CalendarCheck className="h-4 w-4" />
                 </div>
               </div>
-              <div className="flex items-center justify-between text-[11px] text-muted pt-2 border-t border-border/40 mt-3">
+              <div className="flex items-center justify-between text-[11px] text-[var(--dash-text-meta)] group-hover:text-[var(--dash-text-secondary)] pt-3 mt-3 border-t border-[var(--dash-border)] transition-colors">
                 <span>Active &amp; upcoming</span>
-                <span className="text-primary group-hover:translate-x-0.5 transition-transform flex items-center">
-                  <ArrowRight className="h-3 w-3" />
-                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--dash-text-meta)] group-hover:text-[var(--dash-text)] group-hover:translate-x-0.5 transition-all" />
               </div>
-            </Card>
+            </div>
           </Link>
 
-          {/* Card 3: Pending Approvals */}
+          {/* KPI 3: Awaiting Review */}
           <Link
             href={isReviewer ? "/dashboard/approvals" : "/dashboard/bookings?status=PENDING"}
             className="block group"
           >
-            <Card className="h-full border-border/80 hover:border-amber-500/40 transition-all p-4 flex flex-col justify-between shadow-sm group-hover:shadow-md bg-surface/90">
+            <div className="dash-card dash-card-interactive h-full min-h-[136px] rounded-2xl p-4 sm:p-5 flex flex-col justify-between group-hover:-translate-y-0.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <span className="text-[11px] font-semibold text-muted uppercase tracking-wider truncate block">
+                  <span className="text-[11px] font-medium tracking-wider text-[var(--dash-text-secondary)] uppercase block truncate">
                     {isReviewer ? "Pending Queue" : "Awaiting Review"}
                   </span>
-                  <div className="text-2xl font-extrabold text-foreground mt-1">
+                  <div className="mt-2.5 text-[36px] leading-none font-bold tracking-tight tabular-nums text-[var(--dash-text)]">
                     {sectionStatus.approvals.isLoading || (sectionStatus.bookings.isLoading && !isReviewer) ? (
-                      <Skeleton className="h-8 w-10" />
+                      <Skeleton className="h-9 w-12" />
                     ) : (
-                      <span className="text-amber-400 font-mono">{displayedPendingCount ?? 0}</span>
+                      displayedPendingCount ?? 0
                     )}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 shrink-0">
-                  <ShieldCheck className="h-5 w-5" />
+                <div className="h-8 w-8 rounded-lg bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] text-amber-500 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="h-4 w-4" />
                 </div>
               </div>
-              <div className="flex items-center justify-between text-[11px] text-muted pt-2 border-t border-border/40 mt-3">
+              <div className="flex items-center justify-between text-[11px] text-[var(--dash-text-meta)] group-hover:text-[var(--dash-text-secondary)] pt-3 mt-3 border-t border-[var(--dash-border)] transition-colors">
                 <span>{isReviewer ? "Faculty sign-offs" : "Pending sign-off"}</span>
-                <span className="text-amber-400 group-hover:translate-x-0.5 transition-transform flex items-center">
-                  <ArrowRight className="h-3 w-3" />
-                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--dash-text-meta)] group-hover:text-[var(--dash-text)] group-hover:translate-x-0.5 transition-all" />
               </div>
-            </Card>
+            </div>
           </Link>
 
-          {/* Card 4: Total Facilities */}
+          {/* KPI 4: Campus Spaces */}
           <Link href="/dashboard/resources" className="block group">
-            <Card className="h-full border-border/80 hover:border-indigo-500/40 transition-all p-4 flex flex-col justify-between shadow-sm group-hover:shadow-md bg-surface/90">
+            <div className="dash-card dash-card-interactive h-full min-h-[136px] rounded-2xl p-4 sm:p-5 flex flex-col justify-between group-hover:-translate-y-0.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <span className="text-[11px] font-semibold text-muted uppercase tracking-wider">
+                  <span className="text-[11px] font-medium tracking-wider text-[var(--dash-text-secondary)] uppercase block">
                     Campus Spaces
                   </span>
-                  <div className="text-2xl font-extrabold text-foreground mt-1">
+                  <div className="mt-2.5 text-[36px] leading-none font-bold tracking-tight tabular-nums text-[var(--dash-text)]">
                     {sectionStatus.activeResources.isLoading ? (
-                      <Skeleton className="h-8 w-10" />
+                      <Skeleton className="h-9 w-12" />
                     ) : (
-                      <span className="text-indigo-400 font-mono">
-                        {activeResourcesTotal ?? campusMetrics.total ?? 6}
-                      </span>
+                      activeResourcesTotal ?? campusMetrics.total ?? 6
                     )}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 shrink-0">
-                  <Building2 className="h-5 w-5" />
+                <div className="h-8 w-8 rounded-lg bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] text-[var(--dash-text-secondary)] flex items-center justify-center shrink-0">
+                  <Building2 className="h-4 w-4" />
                 </div>
               </div>
-              <div className="flex items-center justify-between text-[11px] text-muted pt-2 border-t border-border/40 mt-3">
+              <div className="flex items-center justify-between text-[11px] text-[var(--dash-text-meta)] group-hover:text-[var(--dash-text-secondary)] pt-3 mt-3 border-t border-[var(--dash-border)] transition-colors">
                 <span>Labs &amp; lecture halls</span>
-                <span className="text-indigo-400 group-hover:translate-x-0.5 transition-transform flex items-center">
-                  <ArrowRight className="h-3 w-3" />
-                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--dash-text-meta)] group-hover:text-[var(--dash-text)] group-hover:translate-x-0.5 transition-all" />
               </div>
-            </Card>
+            </div>
           </Link>
         </div>
 
-        {/* ─── Integrated Interactive 3D Campus Explorer ─── */}
-        <section aria-label="3D Campus Digital Twin" className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400">
-                <Compass className="h-4 w-4" />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground">
-                  Interactive Campus Digital Twin
-                </h2>
-                <p className="text-xs text-muted">
-                  Click any building to inspect room status, real-time availability, and book slots.
-                </p>
-              </div>
-            </div>
-            <Link href="/dashboard/campus-map">
-              <Button size="sm" variant="secondary" className="text-xs" icon={<Compass className="h-3.5 w-3.5" />}>
-                Dedicated View
-              </Button>
-            </Link>
-          </div>
-
+        {/* ─── 4. UNIFIED CAMPUS TWIN + 65/35 SPLIT (INSPECTOR | SCHEDULE & FINDER) ─── */}
+        <section aria-label="3D Campus Digital Twin">
           <CampusWorkspace
             onMetricsUpdate={setCampusMetrics}
             refreshKey={workspaceRefreshKey}
+            asideContent={rightStackContent}
+            leftFooterContent={leftFooterContent}
+            headerAction={
+              <Link
+                href="/dashboard/campus-map"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--dash-card)] hover:bg-[var(--dash-card-hover)] border border-[var(--dash-border)] hover:border-[var(--dash-border-hover)] text-xs font-medium text-[var(--dash-text)] transition-all"
+              >
+                <Compass className="h-3.5 w-3.5 text-[var(--dash-text-secondary)]" />
+                <span>Dedicated View</span>
+              </Link>
+            }
           />
         </section>
-
-        {/* ─── Main Two-Column Layout ─── */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-          {/* Left Column (8 cols): Unified Schedule & Reservations Hub */}
-          <div className="xl:col-span-8 space-y-6">
-            <Card className="border-border/80 bg-surface/90 backdrop-blur-sm p-6 shadow-md">
-              {/* Header with Clean Tab Toggle */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/60">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-xl bg-primary/10 border border-primary/20 text-primary-bright">
-                    <CalendarCheck className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-bold text-foreground">
-                      My Schedule &amp; Bookings
-                    </h2>
-                    <p className="text-xs text-muted mt-0.5">
-                      Your upcoming confirmed reservations and class agenda.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Tab Switcher */}
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center bg-surface-2/80 p-0.5 rounded-xl border border-border/60 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setScheduleTab("UPCOMING")}
-                      className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                        scheduleTab === "UPCOMING"
-                          ? "bg-primary text-white shadow-sm"
-                          : "text-muted hover:text-foreground"
-                      }`}
-                    >
-                      Upcoming ({upcomingBookings.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setScheduleTab("TODAY")}
-                      className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                        scheduleTab === "TODAY"
-                          ? "bg-primary text-white shadow-sm"
-                          : "text-muted hover:text-foreground"
-                      }`}
-                    >
-                      Today ({todayScheduleData.items.length})
-                    </button>
-                  </div>
-
-                  <Link href="/dashboard/bookings">
-                    <Button size="sm" variant="ghost" className="text-xs text-muted hover:text-foreground">
-                      All ({userBookings.length}) <ArrowRight className="h-3 w-3 ml-1" />
-                    </Button>
-                  </Link>
-                </div>
-              </div>
-
-              {/* Tab Content */}
-              <div className="pt-4">
-                {sectionStatus.bookings.isLoading ? (
-                  <div className="space-y-3">
-                    <Skeleton className="h-16 w-full rounded-xl" />
-                    <Skeleton className="h-16 w-full rounded-xl" />
-                  </div>
-                ) : sectionStatus.bookings.error ? (
-                  <div className="p-6 rounded-xl bg-danger/10 border border-danger/30 text-danger flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2.5">
-                      <AlertCircle className="h-5 w-5 shrink-0" />
-                      <span>Unable to retrieve bookings: {sectionStatus.bookings.error}</span>
-                    </div>
-                    <Button size="sm" variant="secondary" onClick={handleRefresh}>
-                      Retry
-                    </Button>
-                  </div>
-                ) : scheduleTab === "UPCOMING" ? (
-                  upcomingBookings.length > 0 ? (
-                    <div className="space-y-3">
-                      {upcomingBookings.slice(0, 5).map((b) => {
-                        const resObj = typeof b.resource === "object" && b.resource ? b.resource : null;
-                        const resName = resObj?.name || "Campus Facility";
-                        const resCode = resObj?.code || "RES";
-                        const building = resObj?.location?.building || "University Campus";
-                        const intervalStr = formatBookingInterval(b.startAt, b.endAt, timeZone);
-
-                        return (
-                          <div
-                            key={b._id || b.id}
-                            className="p-4 rounded-xl bg-surface-2/60 border border-border/60 hover:border-primary/40 transition-all flex flex-col md:flex-row md:items-center justify-between gap-3"
-                          >
-                            <div className="space-y-1.5">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-primary/10 border border-primary/20 text-primary-bright">
-                                  {resCode}
-                                </span>
-                                <span className="text-xs font-medium text-foreground">
-                                  {resName}
-                                </span>
-                                <span className="text-xs text-muted">&bull;</span>
-                                <span className="text-xs text-muted">{building}</span>
-                              </div>
-
-                              <div className="text-sm font-semibold text-foreground">
-                                {b.title}
-                              </div>
-
-                              <div className="flex items-center gap-1.5 text-xs text-muted font-mono">
-                                <Clock className="h-3.5 w-3.5 text-primary shrink-0" />
-                                <span>{intervalStr}</span>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-3 shrink-0">
-                              <Badge
-                                variant={
-                                  b.status === "CONFIRMED" || b.status === "CHECKED_IN"
-                                    ? "available"
-                                    : b.status === "PENDING"
-                                    ? "pending"
-                                    : "neutral"
-                                }
-                                dot
-                              >
-                                {b.status}
-                              </Badge>
-
-                              <Link
-                                href={`/dashboard/calendar?resourceId=${resObj?._id || (typeof b.resource === "object" ? b.resource?._id : b.resource)}&date=${b.startAt}`}
-                              >
-                                <Button size="sm" variant="secondary" className="text-xs">
-                                  View on Calendar
-                                </Button>
-                              </Link>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="p-8 text-center rounded-xl bg-surface-2/30 border border-dashed border-border/80 flex flex-col items-center justify-center">
-                      <div className="h-12 w-12 rounded-full bg-surface-2 flex items-center justify-center mb-3 text-muted border border-border">
-                        <CalendarDays className="h-6 w-6 text-primary" />
-                      </div>
-                      <h3 className="text-base font-semibold text-foreground">
-                        No upcoming bookings
-                      </h3>
-                      <p className="text-xs text-muted max-w-sm mt-1 mb-5">
-                        You have no upcoming sessions scheduled. Reserve a laboratory, lecture theater, or seminar room to get started.
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <Link href="/dashboard/calendar">
-                          <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />}>
-                            Book a Room
-                          </Button>
-                        </Link>
-                        <Link href="/dashboard/resources">
-                          <Button size="sm" variant="secondary">
-                            Browse Facilities
-                          </Button>
-                        </Link>
-                      </div>
-                    </div>
-                  )
-                ) : (
-                  todayScheduleData.items.length > 0 ? (
-                    <div className="space-y-3">
-                      {todayScheduleData.items.map((b) => {
-                        const resObj = typeof b.resource === "object" && b.resource ? b.resource : null;
-                        const resName = resObj?.name || "Campus Facility";
-                        const resCode = resObj?.code || "RES";
-                        const building = resObj?.location?.building || "Campus";
-                        const sTime = formatTimeOnly(b.startAt, timeZone);
-                        const eTime = formatTimeOnly(b.endAt, timeZone);
-
-                        return (
-                          <div
-                            key={b._id || b.id}
-                            className="p-4 rounded-xl bg-surface-2/60 border border-border/60 hover:border-primary/40 transition-all flex flex-col md:flex-row md:items-center justify-between gap-3"
-                          >
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/20 text-blue-400">
-                                  {resCode}
-                                </span>
-                                <span className="text-xs font-medium text-foreground">
-                                  {resName}
-                                </span>
-                                <span className="text-xs text-muted">&bull;</span>
-                                <span className="text-xs text-muted">{building}</span>
-                              </div>
-                              <h3 className="text-sm font-semibold text-foreground">
-                                {b.title}
-                              </h3>
-                              <div className="flex items-center gap-1.5 text-xs text-muted font-mono">
-                                <Clock className="h-3.5 w-3.5 text-blue-400 shrink-0" />
-                                <span>{sTime} – {eTime} ({timeZone})</span>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-3 shrink-0">
-                              <Badge
-                                variant={
-                                  b.status === "CONFIRMED" || b.status === "CHECKED_IN"
-                                    ? "available"
-                                    : b.status === "PENDING"
-                                    ? "pending"
-                                    : "neutral"
-                                }
-                                dot
-                              >
-                                {b.status}
-                              </Badge>
-                              <Link
-                                href={`/dashboard/calendar?resourceId=${resObj?._id || (typeof b.resource === "object" ? b.resource?._id : b.resource)}&date=${b.startAt}`}
-                              >
-                                <Button size="sm" variant="secondary" className="text-xs">
-                                  View Slot
-                                </Button>
-                              </Link>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="p-8 text-center rounded-xl bg-surface-2/30 border border-dashed border-border/80 flex flex-col items-center justify-center">
-                      <div className="h-12 w-12 rounded-full bg-surface-2 flex items-center justify-center mb-3 text-muted border border-border">
-                        <CheckCircle2 className="h-6 w-6 text-emerald-400" />
-                      </div>
-                      <h3 className="text-base font-semibold text-foreground">
-                        No sessions scheduled today
-                      </h3>
-                      <p className="text-xs text-muted max-w-sm mt-1 mb-5">
-                        Your agenda is completely open today ({todayScheduleData.todayDateStr}). Need a quiet room to study or host a team session?
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <Link href="/dashboard/calendar">
-                          <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />}>
-                            Book a Slot
-                          </Button>
-                        </Link>
-                        <Link href="/dashboard/resources">
-                          <Button size="sm" variant="secondary">
-                            Browse Labs
-                          </Button>
-                        </Link>
-                      </div>
-                    </div>
-                  )
-                )}
-              </div>
-            </Card>
-          </div>
-
-          {/* Right Column (4 cols): Quick Room Finder & Helpful Student Guidelines */}
-          <div className="xl:col-span-4 space-y-6">
-            {/* Quick Room Finder (Popular Facilities) */}
-            <Card className="border-border/80 bg-surface/90 backdrop-blur-sm p-6 shadow-md">
-              <div className="flex items-center justify-between mb-1">
-                <h2 className="text-base font-bold text-foreground">
-                  Quick Room Finder
-                </h2>
-                <Link href="/dashboard/resources" className="text-xs text-primary hover:underline font-medium">
-                  View All
-                </Link>
-              </div>
-              <p className="text-xs text-muted mb-4">
-                Fast 1-click booking for popular campus spaces.
-              </p>
-
-              <div className="space-y-3">
-                {/* Facility 1 */}
-                <div className="p-3 rounded-xl bg-surface-2/60 border border-border/60 hover:border-blue-500/40 transition-all flex items-center justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                        LAB-301
-                      </span>
-                      <span className="text-xs font-semibold text-foreground truncate">
-                        AI &amp; Robotics Lab
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-muted flex items-center gap-2">
-                      <span>Turing Center • Floor 3</span>
-                      <span>&bull;</span>
-                      <span>45 seats</span>
-                    </div>
-                  </div>
-                  <Link href="/dashboard/calendar?resourceId=LAB-301">
-                    <Button size="sm" variant="secondary" className="text-xs shrink-0">
-                      Book
-                    </Button>
-                  </Link>
-                </div>
-
-                {/* Facility 2 */}
-                <div className="p-3 rounded-xl bg-surface-2/60 border border-border/60 hover:border-purple-500/40 transition-all flex items-center justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                        LH-102
-                      </span>
-                      <span className="text-xs font-semibold text-foreground truncate">
-                        Hopper Lecture Hall
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-muted flex items-center gap-2">
-                      <span>Hopper Complex • Floor 1</span>
-                      <span>&bull;</span>
-                      <span>80 seats</span>
-                    </div>
-                  </div>
-                  <Link href="/dashboard/calendar?resourceId=LH-102">
-                    <Button size="sm" variant="secondary" className="text-xs shrink-0">
-                      Book
-                    </Button>
-                  </Link>
-                </div>
-
-                {/* Facility 3 */}
-                <div className="p-3 rounded-xl bg-surface-2/60 border border-border/60 hover:border-emerald-500/40 transition-all flex items-center justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                        SEM-204
-                      </span>
-                      <span className="text-xs font-semibold text-foreground truncate">
-                        Executive Seminar Room
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-muted flex items-center gap-2">
-                      <span>Innovation Center • Floor 2</span>
-                      <span>&bull;</span>
-                      <span>25 seats</span>
-                    </div>
-                  </div>
-                  <Link href="/dashboard/calendar?resourceId=SEM-204">
-                    <Button size="sm" variant="secondary" className="text-xs shrink-0">
-                      Book
-                    </Button>
-                  </Link>
-                </div>
-              </div>
-            </Card>
-
-            {/* Role-Appropriate Card: Approver Oversight (Reviewer) OR Helpful Tips (Student) */}
-            {isReviewer ? (
-              <Card className="border-border/80 bg-surface/90 backdrop-blur-sm p-6 shadow-md">
-                <div className="flex items-center gap-2 mb-1">
-                  <ShieldCheck className="h-5 w-5 text-purple-400" />
-                  <h2 className="text-base font-bold text-foreground">
-                    Approver Oversight
-                  </h2>
-                </div>
-                <p className="text-xs text-muted mb-4">
-                  Multi-tier reservation governance and student approval review.
-                </p>
-
-                <div className="p-3.5 rounded-xl bg-surface-2/50 border border-border/60 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted">Awaiting Your Action:</span>
-                    <span className="font-bold text-amber-400">
-                      {pendingApprovalsTotal !== null ? `${pendingApprovalsTotal} Requests` : "0 Requests"}
-                    </span>
-                  </div>
-                  <div className="pt-2 border-t border-border/40 flex items-center justify-between">
-                    <Link
-                      href="/dashboard/approvals"
-                      className="text-primary hover:underline font-medium text-xs flex items-center gap-1"
-                    >
-                      Open Approval Queue <ArrowRight className="h-3 w-3" />
-                    </Link>
-                    <Link
-                      href="/dashboard/approval-policies"
-                      className="text-muted hover:text-foreground text-xs"
-                    >
-                      Policies
-                    </Link>
-                  </div>
-                </div>
-              </Card>
-            ) : (
-              <Card className="border-border/80 bg-surface/90 backdrop-blur-sm p-6 shadow-md">
-                <div className="flex items-center gap-2 mb-1">
-                  <Sparkles className="h-4 w-4 text-primary" />
-                  <h2 className="text-base font-bold text-foreground">
-                    Campus Booking Tips
-                  </h2>
-                </div>
-                <p className="text-xs text-muted mb-4">
-                  Important guidelines for students reserving university rooms.
-                </p>
-
-                <div className="space-y-3.5 text-xs text-muted">
-                  <div className="flex items-start gap-2.5">
-                    <Clock className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-semibold text-foreground">15-Min QR Check-In: </span>
-                      Check in at the room door within 15 minutes of start time to prevent auto-release.
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
-                    <ShieldCheck className="h-4 w-4 text-blue-400 shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-semibold text-foreground">Two-Step Approval: </span>
-                      Student reservations are submitted to department faculty and admin for sign-off.
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
-                    <CalendarCheck className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-semibold text-foreground">Free Cancellation: </span>
-                      Plans change? Cancel your booking ahead of time so fellow students can use the room.
-                    </div>
-                  </div>
-                </div>
-              </Card>
-            )}
-          </div>
-        </div>
       </PageContainer>
     </div>
   );

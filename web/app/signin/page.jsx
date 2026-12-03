@@ -208,15 +208,12 @@ function SignInForm() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050816] text-[#F8FAFC] flex flex-col justify-center items-center px-4 py-8 sm:px-6 lg:px-8 relative selection:bg-[#4F8CFF]/30">
-      {/* Background ambient lighting */}
-      <div className="absolute inset-0 bg-radial-[circle_at_50%_20%] from-primary/10 via-transparent to-transparent pointer-events-none" />
-
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-center items-center px-4 py-8 sm:px-6 lg:px-8 relative selection:bg-foreground selection:text-background">
       {/* Back to Home Link */}
       <div className="w-full max-w-lg mb-6 z-10">
         <Link
           href="/"
-          className="inline-flex items-center text-xs sm:text-sm text-muted hover:text-foreground transition-colors group"
+          className="inline-flex items-center text-xs sm:text-sm text-muted hover:text-foreground transition-colors group font-medium"
         >
           <ArrowLeft className="h-4 w-4 mr-1.5 transition-transform group-hover:-translate-x-1" />
           Back to CampusFlow Home
@@ -224,12 +221,12 @@ function SignInForm() {
       </div>
 
       {/* Main Authentication Card */}
-      <Card className="w-full max-w-lg border border-border bg-[#0B1224]/95 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.5)] z-10 p-6 sm:p-8">
+      <Card className="w-full max-w-lg border border-border bg-surface shadow-xl z-10 p-6 sm:p-8 rounded-xl">
         <CardHeader className="text-center pb-2">
-          <div className="mx-auto mb-4 h-12 w-12 rounded-xl bg-primary/20 border border-primary/50 flex items-center justify-center shadow-[0_0_20px_rgba(79,140,255,0.2)]">
-            <div className="h-4 w-4 bg-primary rounded-sm shadow-[0_0_10px_#4F8CFF]" />
+          <div className="mx-auto mb-4 h-11 w-11 rounded-lg bg-foreground text-background flex items-center justify-center font-bold text-sm tracking-tight shadow-sm">
+            CF
           </div>
-          <CardTitle className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+          <CardTitle className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
             {activeTab === "signin" ? "CampusFlow Sign In" : "Create University Account"}
           </CardTitle>
           <CardDescription className="text-sm text-muted mt-2">
@@ -239,7 +236,7 @@ function SignInForm() {
           </CardDescription>
 
           {/* Navigation Tabs */}
-          <div className="flex rounded-lg bg-surface-2 p-1 mt-6 border border-border/80">
+          <div className="flex rounded-md bg-surface-2 p-1 mt-6 border border-border">
             <button
               type="button"
               onClick={() => {
@@ -247,9 +244,9 @@ function SignInForm() {
                 setError(null);
                 setSuccessMessage(null);
               }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-md transition-all ${
+              className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded transition-all duration-150 cursor-pointer ${
                 activeTab === "signin"
-                  ? "bg-primary text-white shadow-sm"
+                  ? "bg-foreground text-background shadow-sm"
                   : "text-muted hover:text-foreground"
               }`}
             >
@@ -263,9 +260,9 @@ function SignInForm() {
                 setError(null);
                 setSuccessMessage(null);
               }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-md transition-all ${
+              className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded transition-all duration-150 cursor-pointer ${
                 activeTab === "register"
-                  ? "bg-primary text-white shadow-sm"
+                  ? "bg-foreground text-background shadow-sm"
                   : "text-muted hover:text-foreground"
               }`}
             >
@@ -278,16 +275,16 @@ function SignInForm() {
         <CardContent className="pt-4">
           {/* Active session reminder banner if already logged in */}
           {existingUser && (
-            <div className="mb-4 p-3 rounded-lg border border-primary/40 bg-primary/10 flex items-center justify-between text-xs text-primary-bright">
+            <div className="mb-4 p-3 rounded-md border border-border bg-surface-2 flex items-center justify-between text-xs text-foreground">
               <div className="flex items-center gap-2 min-w-0">
-                <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+                <ShieldCheck className="h-4 w-4 text-foreground shrink-0" />
                 <span className="truncate">
                   Already logged in as <strong>{existingUser.name}</strong> ({existingUser.roles?.[0] || "User"})
                 </span>
               </div>
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-1 font-semibold text-xs text-primary hover:underline ml-2 shrink-0"
+                className="inline-flex items-center gap-1 font-semibold text-xs text-foreground hover:underline ml-2 shrink-0"
               >
                 Go to Dashboard <ArrowRight className="h-3.5 w-3.5" />
               </Link>
@@ -296,20 +293,20 @@ function SignInForm() {
 
           {error && (
             <div
-              className="mb-5 flex flex-col gap-2 rounded-lg border border-danger/40 bg-danger/10 p-3.5 text-xs sm:text-sm text-danger"
+              className="mb-5 flex flex-col gap-2 rounded-md border border-border bg-surface-2 p-3.5 text-xs sm:text-sm text-foreground"
               role="alert"
             >
               <div className="flex items-start gap-3">
-                <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+                <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-foreground" />
                 <span>{error}</span>
               </div>
               {/* Quick direct session link if error occurred */}
-              <div className="flex items-center gap-2 pt-1 border-t border-danger/20 text-xs">
+              <div className="flex items-center gap-2 pt-1 border-t border-border text-xs">
                 <span className="text-muted">Quick Access:</span>
                 <button
                   type="button"
                   onClick={() => handleDirectDemoSession(DEMO_ACCOUNTS[0])}
-                  className="font-semibold text-primary hover:underline"
+                  className="font-semibold text-foreground hover:underline cursor-pointer"
                 >
                   Continue as Demo Student
                 </button>
@@ -319,10 +316,10 @@ function SignInForm() {
 
           {successMessage && (
             <div
-              className="mb-5 flex items-start gap-3 rounded-lg border border-success/40 bg-success/10 p-3.5 text-xs sm:text-sm text-success"
+              className="mb-5 flex items-start gap-3 rounded-md border border-border bg-surface-2 p-3.5 text-xs sm:text-sm text-foreground"
               role="alert"
             >
-              <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
+              <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-foreground" />
               <span>{successMessage}</span>
             </div>
           )}
@@ -377,14 +374,14 @@ function SignInForm() {
                   variant="primary"
                   size="lg"
                   loading={isLoading}
-                  className="w-full mt-2 shadow-[0_0_25px_rgba(79,140,255,0.25)]"
+                  className="w-full mt-2 shadow-sm"
                 >
                   Sign In to CampusFlow
                 </Button>
 
                 {/* 1-Tap Demo Account Chips placed below Sign In button */}
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-                  <span className="text-xs text-muted font-medium">Demo Account:</span>
+                  <span className="text-xs text-muted font-mono">Demo:</span>
                   {DEMO_ACCOUNTS.map((demo) => (
                     <button
                       key={demo.role}
@@ -395,9 +392,9 @@ function SignInForm() {
                         setPassword(demo.password);
                         setError(null);
                       }}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs bg-surface-2/90 hover:bg-surface-2 text-muted hover:text-foreground border border-border/80 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs bg-surface-2 hover:bg-foreground hover:text-background text-foreground border border-border transition-all cursor-pointer font-medium"
                     >
-                      <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      <Sparkles className="h-3 w-3 text-muted" />
                       {demo.role}
                     </button>
                   ))}
@@ -502,7 +499,7 @@ function SignInForm() {
                 variant="primary"
                 size="lg"
                 loading={isLoading}
-                className="w-full mt-3 shadow-[0_0_25px_rgba(79,140,255,0.25)]"
+                className="w-full mt-3 shadow-sm"
               >
                 Register &amp; Sign In to CampusFlow
               </Button>
@@ -512,8 +509,8 @@ function SignInForm() {
       </Card>
 
       {/* Footer copyright */}
-      <p className="mt-8 text-center text-xs text-muted/70 z-10">
-        &copy; {new Date().getFullYear()} CampusFlow Academic Platform. Enterprise RBAC &amp; MongoDB replication enabled.
+      <p className="mt-8 text-center text-xs text-muted z-10 font-mono">
+        &copy; {new Date().getFullYear()} CampusFlow Academic Platform. All rights reserved.
       </p>
     </div>
   );
@@ -523,8 +520,8 @@ export default function SignInPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#050816] flex items-center justify-center">
-          <div className="h-8 w-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+        <div className="min-h-screen bg-background flex items-center justify-center">
+          <div className="h-8 w-8 rounded-full border-2 border-foreground border-t-transparent animate-spin" />
         </div>
       }
     >

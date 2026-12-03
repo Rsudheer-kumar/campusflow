@@ -281,7 +281,7 @@ export function QRCode({ value, size = 180, className = "" }) {
       viewBox={`0 0 ${totalDim} ${totalDim}`}
       width={size}
       height={size}
-      className={`rounded-lg bg-white p-2 shadow-sm ${className}`}
+      className={`rounded-lg bg-[#FAF8F5] p-2 shadow-sm ${className}`}
       shapeRendering="crispEdges"
       role="img"
       aria-label={`QR Code for ${value}`}
@@ -298,7 +298,7 @@ export function QRCode({ value, size = 180, className = "" }) {
               y={y}
               width={cellSize}
               height={cellSize}
-              fill="#0f172a"
+              fill="#1C1714"
             />
           );
         })

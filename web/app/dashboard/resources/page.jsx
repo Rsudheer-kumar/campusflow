@@ -459,7 +459,7 @@ export default function ResourcesPage() {
                 onClick={() => setSelectedBuilding("ALL")}
                 className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
                   selectedBuilding === "ALL"
-                    ? "bg-primary text-white"
+                    ? "bg-btn-primary-bg text-btn-primary-text"
                     : "bg-surface text-muted hover:text-foreground border border-border"
                 }`}
               >
@@ -472,7 +472,7 @@ export default function ResourcesPage() {
                   onClick={() => setSelectedBuilding(b)}
                   className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
                     selectedBuilding === b
-                      ? "bg-primary text-white"
+                      ? "bg-btn-primary-bg text-btn-primary-text"
                       : "bg-surface text-muted hover:text-foreground border border-border"
                   }`}
                 >
@@ -915,7 +915,7 @@ export default function ResourcesPage() {
                         className="h-full w-full object-cover"
                       />
                       {photo.isPrimary && (
-                        <div className="absolute top-1 left-1 bg-primary text-white text-[9px] px-1.5 py-0.5 rounded font-bold">
+                        <div className="absolute top-1 left-1 bg-btn-primary-bg text-btn-primary-text text-[9px] px-1.5 py-0.5 rounded font-bold">
                           Primary
                         </div>
                       )}

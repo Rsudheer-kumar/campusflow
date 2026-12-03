@@ -74,33 +74,35 @@ export function UserMenu() {
         aria-haspopup="true"
         aria-label="Open user menu"
         className={cn(
-          "flex h-9 w-9 items-center justify-center rounded-full bg-surface-2 border border-border shadow-sm outline-none transition-all duration-[var(--transition-fast)]",
-          "focus-visible:ring-2 focus-visible:ring-primary/50",
-          isOpen ? "ring-2 ring-primary/50" : "hover:bg-white/[0.06]"
+          "flex h-8 w-8 items-center justify-center rounded-full bg-[var(--dash-card)] border border-[var(--dash-border)] shadow-sm outline-none transition-all duration-150",
+          "focus-visible:ring-1 focus-visible:ring-[var(--dash-text)]/40",
+          isOpen
+            ? "ring-1 ring-[var(--dash-border-hover)] bg-[var(--dash-card-hover)]"
+            : "hover:bg-[var(--dash-card-hover)] hover:border-[var(--dash-border-hover)]"
         )}
       >
-        <span className="text-sm font-semibold text-primary-bright">{initials}</span>
+        <span className="text-xs font-bold text-[var(--dash-text)] font-mono">{initials}</span>
       </button>
 
       {isOpen && (
         <div
-          className="absolute right-0 top-full mt-2 w-72 rounded-[var(--radius-lg)] border border-border bg-surface py-1.5 shadow-2xl z-50 origin-top-right focus:outline-none"
+          className="absolute right-0 top-full mt-2 w-72 rounded-2xl border border-[var(--dash-border)] bg-[var(--dash-card)] py-1.5 shadow-[var(--dash-card-shadow)] z-50 origin-top-right focus:outline-none"
           role="menu"
           aria-orientation="vertical"
           style={{ animation: "fade-in var(--transition-fast) ease-out forwards" }}
         >
           {/* User Info Header */}
-          <div className="border-b border-border px-4 py-2.5">
-            <p className="text-sm font-medium text-foreground">{user?.name || "CampusFlow User"}</p>
-            <p className="truncate text-xs text-muted">{user?.email || "student@campusflow.edu"}</p>
-            <span className="mt-1.5 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary uppercase tracking-wider">
+          <div className="border-b border-[var(--dash-chrome-border)] px-4 py-2.5">
+            <p className="text-sm font-semibold text-[var(--dash-text)] tracking-tight">{user?.name || "CampusFlow User"}</p>
+            <p className="truncate text-xs text-[var(--dash-text-secondary)] font-mono">{user?.email || "student@campusflow.edu"}</p>
+            <span className="mt-1.5 inline-flex items-center rounded-md border border-[var(--dash-border)] bg-[var(--dash-card-subtle)] px-2 py-0.5 text-[10px] font-mono font-medium text-[var(--dash-text)] uppercase tracking-wider">
               {primaryRole}
             </span>
           </div>
 
           {/* Switch Demo Identity */}
-          <div className="border-b border-border p-2">
-            <p className="text-[10px] font-semibold text-muted uppercase tracking-wider mb-1.5 px-1">
+          <div className="border-b border-[var(--dash-chrome-border)] p-2">
+            <p className="text-[10px] font-semibold text-[var(--dash-text-meta)] uppercase tracking-wider mb-1.5 px-1">
               Switch Demo Identity
             </p>
             <div className="grid grid-cols-3 gap-1">
@@ -113,8 +115,8 @@ export function UserMenu() {
                 className={cn(
                   "flex flex-col items-center justify-center p-2 rounded-lg text-xs transition-colors",
                   primaryRole === "STUDENT"
-                    ? "bg-primary/20 text-foreground border border-primary/40 font-semibold"
-                    : "text-muted hover:bg-surface-2 hover:text-foreground"
+                    ? "bg-[var(--dash-nav-active-bg)] text-[var(--dash-nav-active-text)] border border-[var(--dash-nav-active-border)] font-semibold"
+                    : "text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)]"
                 )}
               >
                 <GraduationCap className="h-4 w-4 mb-1" />
@@ -129,8 +131,8 @@ export function UserMenu() {
                 className={cn(
                   "flex flex-col items-center justify-center p-2 rounded-lg text-xs transition-colors",
                   primaryRole === "FACULTY"
-                    ? "bg-primary/20 text-foreground border border-primary/40 font-semibold"
-                    : "text-muted hover:bg-surface-2 hover:text-foreground"
+                    ? "bg-[var(--dash-nav-active-bg)] text-[var(--dash-nav-active-text)] border border-[var(--dash-nav-active-border)] font-semibold"
+                    : "text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)]"
                 )}
               >
                 <UserCheck className="h-4 w-4 mb-1" />
@@ -145,8 +147,8 @@ export function UserMenu() {
                 className={cn(
                   "flex flex-col items-center justify-center p-2 rounded-lg text-xs transition-colors",
                   primaryRole === "ADMIN" || primaryRole === "FACILITY_MANAGER"
-                    ? "bg-primary/20 text-foreground border border-primary/40 font-semibold"
-                    : "text-muted hover:bg-surface-2 hover:text-foreground"
+                    ? "bg-[var(--dash-nav-active-bg)] text-[var(--dash-nav-active-text)] border border-[var(--dash-nav-active-border)] font-semibold"
+                    : "text-[var(--dash-text-secondary)] hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)]"
                 )}
               >
                 <Shield className="h-4 w-4 mb-1" />
@@ -161,7 +163,7 @@ export function UserMenu() {
               href="/dashboard/settings"
               prefetch={true}
               onClick={() => setIsOpen(false)}
-              className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-sm text-muted outline-none transition-colors hover:bg-white/[0.04] hover:text-foreground focus:bg-white/[0.04] focus:text-foreground"
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--dash-text-secondary)] outline-none transition-colors hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)] focus:bg-[var(--dash-card-hover)] focus:text-[var(--dash-text)]"
               role="menuitem"
             >
               <Settings className="h-4 w-4" aria-hidden="true" />
@@ -171,7 +173,7 @@ export function UserMenu() {
               href="/"
               prefetch={true}
               onClick={() => setIsOpen(false)}
-              className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-sm text-muted outline-none transition-colors hover:bg-white/[0.04] hover:text-foreground focus:bg-white/[0.04] focus:text-foreground"
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--dash-text-secondary)] outline-none transition-colors hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)] focus:bg-[var(--dash-card-hover)] focus:text-[var(--dash-text)]"
               role="menuitem"
             >
               <Globe className="h-4 w-4" aria-hidden="true" />
@@ -179,14 +181,14 @@ export function UserMenu() {
             </Link>
           </div>
 
-          <div className="border-t border-border p-1">
+          <div className="border-t border-[var(--dash-chrome-border)] p-1">
             <button
               onClick={async () => {
                 setIsOpen(false);
                 await logout();
                 router.push("/dashboard");
               }}
-              className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-sm text-danger outline-none transition-colors hover:bg-danger/10 focus:bg-danger/10"
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-rose-500 outline-none transition-colors hover:bg-rose-500/10 focus:bg-rose-500/10"
               role="menuitem"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />

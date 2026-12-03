@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
+import { useIsDarkTheme } from "@/lib/use-theme";
 
 export function ThemeToggle({ className, id = "themeToggle" }) {
   const btnRef = useRef(null);
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const isDarkMode = useIsDarkTheme();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -13,17 +14,18 @@ export function ThemeToggle({ className, id = "themeToggle" }) {
     try {
       saved = localStorage.getItem("theme");
     } catch {}
-    const startDark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const startDark = saved
+      ? saved === "dark"
+      : window.matchMedia("(prefers-color-scheme: dark)").matches;
     if (startDark) {
       root.setAttribute("data-theme", "dark");
       root.classList.add("dark");
       root.classList.remove("light");
     } else {
-      root.removeAttribute("data-theme");
+      root.setAttribute("data-theme", "light");
       root.classList.remove("dark");
       root.classList.add("light");
     }
-    setIsDarkMode(startDark);
   }, []);
 
   const applyTheme = (goingDark) => {
@@ -33,14 +35,13 @@ export function ThemeToggle({ className, id = "themeToggle" }) {
       root.classList.add("dark");
       root.classList.remove("light");
     } else {
-      root.removeAttribute("data-theme");
+      root.setAttribute("data-theme", "light");
       root.classList.remove("dark");
       root.classList.add("light");
     }
     try {
       localStorage.setItem("theme", goingDark ? "dark" : "light");
     } catch {}
-    setIsDarkMode(goingDark);
   };
 
   const handleToggle = () => {
@@ -52,7 +53,11 @@ export function ThemeToggle({ className, id = "themeToggle" }) {
       applyTheme(goingDark);
     };
 
-    if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches || !btn) {
+    if (
+      !document.startViewTransition ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      !btn
+    ) {
       apply();
       return;
     }

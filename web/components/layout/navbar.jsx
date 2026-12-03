@@ -1,35 +1,54 @@
 import Link from "next/link";
-import { Bell, Menu, MonitorDot } from "lucide-react";
+import { Bell, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "./user-menu";
+
 export function Navbar({ onOpenMobileMenu, className, ...props }) {
-    return (<header className={cn("sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-border bg-background/80 px-4 backdrop-blur-md md:px-6", className)} {...props}>
+  return (
+    <header
+      className={cn(
+        "sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-[var(--dash-chrome-border)] bg-[var(--dash-chrome)]/95 px-4 backdrop-blur-md md:px-6 transition-colors duration-200",
+        className
+      )}
+      {...props}
+    >
       {/* Mobile Branding / Menu trigger */}
       <div className="flex items-center gap-3">
-        <button onClick={onOpenMobileMenu} aria-label="Open mobile navigation" className={cn("flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] text-muted transition-colors outline-none md:hidden", "hover:bg-white/[0.06] hover:text-foreground active:scale-95", "focus-visible:ring-2 focus-visible:ring-primary/50")}>
-          <Menu className="h-5 w-5" aria-hidden="true"/>
+        <button
+          onClick={onOpenMobileMenu}
+          aria-label="Open mobile navigation"
+          className={cn(
+            "flex h-9 w-9 items-center justify-center rounded-lg text-[var(--dash-text-secondary)] transition-colors outline-none md:hidden",
+            "hover:bg-[var(--dash-card-hover)] hover:text-[var(--dash-text)] border border-[var(--dash-border)] active:scale-95",
+            "focus-visible:ring-1 focus-visible:ring-[var(--dash-text)]/40"
+          )}
+        >
+          <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
 
-        {/* Mobile Logo Only (Desktop has it in Sidebar) */}
-        <Link href="/" prefetch={true} className="flex items-center gap-2 md:hidden outline-none rounded-[var(--radius-sm)] focus-visible:ring-2 focus-visible:ring-primary/50" aria-label="Return to CampusFlow Home">
-          <div className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-primary text-white shadow-[0_0_12px_rgba(79,140,255,0.35)]">
-            <MonitorDot className="h-3.5 w-3.5" aria-hidden="true"/>
+        {/* Mobile Logo Only */}
+        <Link
+          href="/"
+          prefetch={true}
+          className="flex items-center gap-2 md:hidden outline-none rounded focus-visible:ring-1 focus-visible:ring-[var(--dash-text)]/40"
+          aria-label="Return to CampusFlow Home"
+        >
+          <div className="flex h-6 w-6 items-center justify-center rounded bg-[var(--dash-btn-bg)] text-[var(--dash-btn-text)] font-bold text-xs shadow-sm">
+            CF
           </div>
-          <span className="text-base font-semibold tracking-tight text-foreground">
+          <span className="text-base font-semibold tracking-tight text-[var(--dash-text)]">
             CampusFlow
           </span>
         </Link>
       </div>
 
       {/* Right side actions */}
-      <div className="ml-auto flex items-center gap-2 sm:gap-4">
-        {/* Theme Toggle (Light / Dark) */}
-        <ThemeToggle />
+      <div className="ml-auto flex items-center gap-2 sm:gap-3.5">
+        <ThemeToggle className="!h-8 !w-8 !bg-[var(--dash-card)] !border-[var(--dash-border)] !text-[var(--dash-text-secondary)] hover:!bg-[var(--dash-card-hover)] hover:!border-[var(--dash-border-hover)] hover:!text-[var(--dash-text)]" />
 
-        {/* Notifications (visibly non-interactive; notification service pending future milestone) */}
         <div
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted/40 cursor-default select-none"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--dash-card)] border border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] hover:border-[var(--dash-border-hover)] cursor-default select-none transition-colors"
           title="No unread notifications"
           aria-label="Notifications (No unread notifications)"
           role="status"
@@ -37,10 +56,10 @@ export function Navbar({ onOpenMobileMenu, className, ...props }) {
           <Bell className="h-4 w-4" aria-hidden="true" />
         </div>
 
-        <div className="mx-1 h-5 w-px bg-border" aria-hidden="true"/>
+        <div className="mx-0.5 h-4 w-px bg-[var(--dash-chrome-border)]" aria-hidden="true" />
 
-        {/* User Menu Context */}
         <UserMenu />
       </div>
-    </header>);
+    </header>
+  );
 }

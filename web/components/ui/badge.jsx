@@ -1,35 +1,55 @@
 import { cn } from "@/lib/utils";
-/* ─── Status variants ─── */
+
+/* ─── Warm Editorial Status Variants ───
+   High-contrast warm alabaster/linen & obsidian/umber badges (zero cool greys).
+*/
 const variants = {
-    available: "bg-[#32d583]/12 text-[#32d583] border-[#32d583]/20",
-    occupied: "bg-[#f04438]/12 text-[#f04438] border-[#f04438]/20",
-    pending: "bg-[#f79009]/12 text-[#f79009] border-[#f79009]/20",
-    approved: "bg-[#32d583]/12 text-[#32d583] border-[#32d583]/20",
-    rejected: "bg-[#f04438]/12 text-[#f04438] border-[#f04438]/20",
-    maintenance: "bg-[#f79009]/12 text-[#f79009] border-[#f79009]/20",
-    cancelled: "bg-[#94a3b8]/12 text-[#94a3b8] border-[#94a3b8]/20",
-    success: "bg-[#32d583]/12 text-[#32d583] border-[#32d583]/20",
-    warning: "bg-[#f79009]/12 text-[#f79009] border-[#f79009]/20",
-    danger: "bg-[#f04438]/12 text-[#f04438] border-[#f04438]/20",
-    neutral: "bg-white/[0.06] text-[#94a3b8] border-white/10",
+    available: "bg-bg-surface text-text-primary border-border-subtle",
+    occupied: "bg-btn-primary-bg text-btn-primary-text border-btn-primary-bg",
+    pending: "bg-bg-surface text-text-secondary border-border-ghost",
+    approved: "bg-bg-surface text-text-primary border-border-subtle",
+    rejected: "bg-btn-primary-bg text-btn-primary-text border-btn-primary-bg",
+    maintenance: "bg-bg-surface text-text-primary border-border-ghost",
+    cancelled: "bg-bg-surface text-text-secondary/80 border-border-subtle",
+    success: "bg-bg-surface text-text-primary border-border-subtle",
+    warning: "bg-bg-surface text-text-secondary border-border-ghost",
+    danger: "bg-btn-primary-bg text-btn-primary-text border-btn-primary-bg",
+    neutral: "bg-bg-surface text-text-secondary border-border-subtle",
 };
+
 const dotColors = {
-    available: "bg-[#32d583]",
-    occupied: "bg-[#f04438]",
-    pending: "bg-[#f79009]",
-    approved: "bg-[#32d583]",
-    rejected: "bg-[#f04438]",
-    maintenance: "bg-[#f79009]",
-    cancelled: "bg-[#94a3b8]",
-    success: "bg-[#32d583]",
-    warning: "bg-[#f79009]",
-    danger: "bg-[#f04438]",
-    neutral: "bg-[#94a3b8]",
+    available: "bg-text-primary",
+    occupied: "bg-btn-primary-text",
+    pending: "bg-text-secondary",
+    approved: "bg-text-primary",
+    rejected: "bg-btn-primary-text",
+    maintenance: "bg-text-secondary",
+    cancelled: "bg-text-secondary/70",
+    success: "bg-text-primary",
+    warning: "bg-text-secondary",
+    danger: "bg-btn-primary-text",
+    neutral: "bg-text-secondary",
 };
+
 /* ─── Component ─── */
 export function Badge({ className, variant = "neutral", dot = false, children, ...props }) {
-    return (<span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium", "transition-colors duration-[var(--transition-fast)]", variants[variant], className)} {...props}>
-      {dot && (<span className={cn("h-1.5 w-1.5 rounded-full", dotColors[variant])} aria-hidden="true"/>)}
-      {children}
-    </span>);
+    return (
+        <span
+            className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium tracking-tight",
+                "transition-colors duration-200",
+                variants[variant] || variants.neutral,
+                className
+            )}
+            {...props}
+        >
+            {dot && (
+                <span
+                    className={cn("h-1.5 w-1.5 rounded-full", dotColors[variant] || dotColors.neutral)}
+                    aria-hidden="true"
+                />
+            )}
+            {children}
+        </span>
+    );
 }

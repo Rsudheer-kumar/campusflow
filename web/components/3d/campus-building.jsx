@@ -100,15 +100,15 @@ function getBuildingMaterials(palette, type, selected, isMaintenance) {
       }),
       // Secondary structural elements (framing, base plinth, columns)
       secondaryBody: new THREE.MeshStandardMaterial({
-        color: palette.trimColor || "#1E293B",
+        color: palette.trimColor || "#2E2621",
         roughness: 0.65,
-        metalness: 0.32,
+        metalness: 0.25,
       }),
-      // Architectural precast concrete trim (crisp, light, non-plastic)
+      // Architectural precast concrete trim (warm limestone)
       precastTrim: new THREE.MeshStandardMaterial({
-        color: "#94A3B8",
+        color: "#C7BEB2",
         roughness: 0.72,
-        metalness: 0.18,
+        metalness: 0.14,
       }),
       // Luminous architectural glass with controlled specular response & transparency
       glass: new THREE.MeshStandardMaterial({
@@ -120,11 +120,11 @@ function getBuildingMaterials(palette, type, selected, isMaintenance) {
         transparent: true,
         opacity: palette.glassOpacity || 0.78,
       }),
-      // Warm glowing interior core seen through curtain glazing (matching photo's evening illumination)
+      // Warm glowing interior core seen through curtain glazing
       interiorGlow: new THREE.MeshStandardMaterial({
-        color: type === "sports" || type === "seminar" ? "#FEF08A" : "#BFDBFE",
-        emissive: type === "sports" || type === "seminar" ? "#F59E0B" : "#3B82F6",
-        emissiveIntensity: selected ? 0.68 : 0.48,
+        color: type === "sports" || type === "seminar" ? "#FEF08A" : "#F5E6CC",
+        emissive: type === "sports" || type === "seminar" ? "#F59E0B" : "#D97706",
+        emissiveIntensity: selected ? 0.62 : 0.42,
         roughness: 0.35,
         metalness: 0.1,
       }),
@@ -150,23 +150,23 @@ function getBuildingMaterials(palette, type, selected, isMaintenance) {
         roughness: 0.32,
         metalness: 0.68,
       }),
-      // Dark structural mullions
+      // Dark espresso structural mullions
       mullion: new THREE.MeshStandardMaterial({
-        color: "#0F172A",
+        color: "#241E1A",
         roughness: 0.38,
-        metalness: 0.82,
+        metalness: 0.72,
       }),
-      // Spandrel floor bands
+      // Warm umber spandrel floor bands
       spandrel: new THREE.MeshStandardMaterial({
-        color: "#1E293B",
+        color: "#2E2621",
         roughness: 0.58,
-        metalness: 0.38,
+        metalness: 0.32,
       }),
-      // Observatory Dome shell
+      // Observatory Dome shell (warm alabaster)
       observatoryDome: new THREE.MeshStandardMaterial({
-        color: "#E2E8F0",
+        color: "#EAE4DB",
         roughness: 0.26,
-        metalness: 0.68,
+        metalness: 0.55,
       }),
       // Glowing ridge skylight spine
       skylightGlow: new THREE.MeshStandardMaterial({
@@ -279,7 +279,7 @@ const ProceduralBuilding = memo(function ProceduralBuilding({
             geometry={getBoxGeometry(w * 0.64, h * 1.05, d * 0.66)}
             material={materials.body}
           >
-            {selected && <Edges linewidth={1.5} threshold={30} color="#FFFFFF" />}
+            {selected && <Edges linewidth={1.5} threshold={30} color="#F5F0EB" />}
           </mesh>
 
           {/* Warm Interior Core Illumination behind Glass */}
@@ -456,7 +456,7 @@ const ProceduralBuilding = memo(function ProceduralBuilding({
               geometry={getBoxGeometry(w * 0.44, h * 0.96, d * 0.88)}
               material={materials.body}
             >
-              {selected && <Edges linewidth={1.5} threshold={30} color="#FFFFFF" />}
+              {selected && <Edges linewidth={1.5} threshold={30} color="#F5F0EB" />}
             </mesh>
             {/* Horizontal Ribbon Windows across 3 floor levels */}
             {[-h * 0.25, 0, h * 0.25].map((yPos, idx) => (
@@ -519,7 +519,7 @@ const ProceduralBuilding = memo(function ProceduralBuilding({
               geometry={getBoxGeometry(w * 0.44, h * 0.78, d * 0.82)}
               material={materials.body}
             >
-              {selected && <Edges linewidth={1.5} threshold={30} color="#FFFFFF" />}
+              {selected && <Edges linewidth={1.5} threshold={30} color="#F5F0EB" />}
             </mesh>
             {/* Large Experimental Bay Windows */}
             {[-h * 0.2, h * 0.05, h * 0.24].map((yPos, idx) => (
@@ -564,7 +564,7 @@ const ProceduralBuilding = memo(function ProceduralBuilding({
             geometry={getBoxGeometry(w * 0.88, h * 0.52, d * 0.82)}
             material={materials.body}
           >
-            {selected && <Edges linewidth={1.5} threshold={30} color="#FFFFFF" />}
+            {selected && <Edges linewidth={1.5} threshold={30} color="#F5F0EB" />}
           </mesh>
 
           {/* Dramatically Cantilevered Upper Executive Level (Shuffled Forward) */}
@@ -575,7 +575,7 @@ const ProceduralBuilding = memo(function ProceduralBuilding({
               geometry={getBoxGeometry(w * 0.94, h * 0.52, d * 0.86)}
               material={materials.body}
             >
-              {selected && <Edges linewidth={1.5} threshold={30} color="#FFFFFF" />}
+              {selected && <Edges linewidth={1.5} threshold={30} color="#F5F0EB" />}
             </mesh>
             {/* Warm Interior Illumination within Cantilever */}
             <mesh
@@ -649,7 +649,7 @@ const ProceduralBuilding = memo(function ProceduralBuilding({
             geometry={getBoxGeometry(w * 1.05, h * 0.32, d * 1.05)}
             material={materials.secondaryBody}
           >
-            {selected && <Edges linewidth={1.5} threshold={30} color="#FFFFFF" />}
+            {selected && <Edges linewidth={1.5} threshold={30} color="#F5F0EB" />}
           </mesh>
 
           {/* Main Civic Assembly Hall Enclosure (Lower Podium Level) */}
@@ -660,7 +660,7 @@ const ProceduralBuilding = memo(function ProceduralBuilding({
             geometry={getBoxGeometry(w * 0.92, h * 0.44, d * 0.88)}
             material={materials.body}
           >
-            {selected && <Edges linewidth={1.5} threshold={30} color="#FFFFFF" />}
+            {selected && <Edges linewidth={1.5} threshold={30} color="#F5F0EB" />}
           </mesh>
 
           {/* Warm Glowing Interior Assembly Hall Volume (Visible through glass) */}
@@ -829,8 +829,8 @@ const ProceduralBuilding = memo(function ProceduralBuilding({
 export const CampusBuilding = memo(function CampusBuilding({
   buildingId,
   buildingCode,
-  position,
-  size,
+  position = [0, 0, 0],
+  size = [6, 4, 6],
   type = "lab",
   statusColor,
   isMaintenance = false,
@@ -844,16 +844,16 @@ export const CampusBuilding = memo(function CampusBuilding({
   const palette = getBuildingArchitecturalPalette(buildingCode || buildingId);
   const materials = getBuildingMaterials(palette, type, selected, isMaintenance);
 
-  // Subtle architectural edge highlight (only for plinth and selected focus)
+  // Subtle architectural edge highlight (warm linen / umber)
   const edgeColor = selected
-    ? "#FFFFFF"
+    ? "#F5F0EB"
     : hovered
-    ? "#E2E8F0"
-    : statusColor || "#334155";
+    ? "#D6CFC4"
+    : statusColor || "#4A3E36";
   const edgeWidth = selected ? 2.0 : 1.0;
 
-  // Destructure sizes
-  const [w, h, d] = size;
+  // Safe destructure sizes with guaranteed fallbacks
+  const [w = 6, h = 4, d = 6] = Array.isArray(size) && size.length >= 3 ? size : [6, 4, 6];
 
   // Resolve Blender model asset path
   const modelPath = BLENDER_MODEL_PATHS[buildingCode] || BLENDER_MODEL_PATHS[buildingId];

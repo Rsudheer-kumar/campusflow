@@ -12,3 +12,4 @@ export { EmptyState } from "./empty-state";
 export { ErrorState } from "./error-state";
 export { Text3DFlip } from "./text-3d-flip";
 export { ShinyButton } from "./shiny-button";
+export { SpotlightNavbar } from "./spotlight-navbar";

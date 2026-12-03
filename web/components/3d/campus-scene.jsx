@@ -11,6 +11,7 @@ import { WebGLErrorBoundary } from "./error-boundary";
 import { SceneFallback } from "./scene-fallback";
 import { VERIFIED_CAMPUS_BUILDINGS } from "@/lib/campus-data";
 import { getBuildingStateMeta } from "@/lib/status-precedence";
+import { useIsDarkTheme } from "@/lib/use-theme";
 
 if (typeof window !== "undefined" && !window.__CAMPUSFLOW_LOG_INIT__) {
   window.__CAMPUSFLOW_LOG_INIT__ = true;
@@ -31,13 +32,13 @@ export function CampusScene({
   onSelectBuilding,
   selectedBuildingId,
   buildingAvailabilityMap = {},
+  dashboard = true,
 }) {
   const containerRef = useRef(null);
   const controlsRef = useRef(null);
+  const isDark = useIsDarkTheme();
   const [detailsReady, setDetailsReady] = useState(false);
 
-  // Progressive initialization: render cheap visible scene on frame 1,
-  // then mount secondary floating details and HTML markers on frame 2.
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
       setDetailsReady(true);
@@ -65,28 +66,35 @@ export function CampusScene({
   }, []);
 
   return (
-    <div ref={containerRef} className="w-full h-full relative group">
+    <div
+      ref={containerRef}
+      className={
+        dashboard
+          ? "w-full h-full relative group bg-[var(--dash-canvas)] transition-colors duration-200"
+          : "w-full h-full relative group bg-bg-primary transition-colors duration-200"
+      }
+    >
       {/* Desktop Interaction Hint */}
-      <div className="absolute bottom-4 right-4 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none hidden sm:flex items-center gap-2 bg-surface/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-border text-muted text-[11px] font-medium tracking-wide shadow-xs">
+      <div className="absolute bottom-3.5 right-3.5 z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none hidden sm:flex items-center gap-2 bg-[var(--dash-glass)] backdrop-blur-md px-3 py-1.5 rounded-lg border border-[var(--dash-border)] text-[var(--dash-text-secondary)] text-[11px] font-medium tracking-wide shadow-md">
         Drag to orbit &bull; Ctrl + scroll to zoom
       </div>
 
       <WebGLErrorBoundary fallback={<SceneFallback />}>
         <Canvas
           shadows="percentage"
-          gl={{ powerPreference: "high-performance", antialias: true, stencil: false }}
+          gl={{ powerPreference: "high-performance", antialias: true, stencil: false, alpha: true }}
           dpr={[1, 1.25]}
           camera={{ position: [24, 15, 30], fov: 42 }}
           style={{
             width: "100%",
             height: "100%",
-            background: "#000000",
+            background: "transparent",
           }}
         >
           <Suspense fallback={null}>
-            <SceneEnvironment />
-            <CampusGround />
-            <CampusPaths />
+            <SceneEnvironment isDark={isDark} dashboard={dashboard} />
+            <CampusGround isDark={isDark} dashboard={dashboard} />
+            <CampusPaths isDark={isDark} dashboard={dashboard} />
 
             {/* Verified Campus Buildings */}
             {VERIFIED_CAMPUS_BUILDINGS.map((b) => {
@@ -118,7 +126,7 @@ export function CampusScene({
                       buildingId={b.id}
                       position={[
                         b.position[0],
-                        b.position[1] + b.size[1] / 2 + 1.2,
+                        b.position[1] + b.size[1] / 2 + 1.8,
                         b.position[2],
                       ]}
                       label={b.name}
@@ -126,31 +134,24 @@ export function CampusScene({
                       badgeText={badgeLabel}
                       status={visualState}
                       selected={isSelected}
-                      labelOffset={{
-                        "bld-turing": [-0.35, 1.7, 0],
-                        "bld-hopper": [1.15, 1.8, 0],
-                        "bld-innovation": [1.05, 0.9, 0],
-                        "bld-central": [0.6, 1.15, 0],
-                      }[b.id]}
-                      onSelect={() => handleSelect(b.id)}
+                      onSelect={handleSelect}
                     />
                   )}
                 </group>
               );
             })}
 
-            {/* User Interaction Controls */}
             <OrbitControls
               ref={controlsRef}
               makeDefault
               enableDamping
-              dampingFactor={0.05}
-              minDistance={10}
-              maxDistance={55}
-              maxPolarAngle={Math.PI / 2.1}
-              enablePan={false}
-              enableZoom={true}
-              target={[0, 0.4, 0]}
+              dampingFactor={0.07}
+              minDistance={12}
+              maxDistance={65}
+              maxPolarAngle={Math.PI / 2.25}
+              enablePan={true}
+              enableZoom={false}
+              target={[0, 0, 0]}
             />
           </Suspense>
         </Canvas>

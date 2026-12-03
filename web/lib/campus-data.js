@@ -40,14 +40,14 @@ export const BUILDING_ARCHITECTURAL_PALETTES = Object.freeze({
     glassColor: "#60A5FA",        // Cool sapphire reflective glass
     glassEmissive: "#1E3A8A",     // Subtle interior luminescence
     glassOpacity: 0.8,
-    roofColor: "#0F172A",         // Dark obsidian-slate tech crown
+    roofColor: "#1C1714",         // Dark warm obsidian crown
     accentColor: "#38BDF8",       // Bright sapphire/cyan canopy and louvers
-    trimColor: "#1E293B",         // Graphite framing
+    trimColor: "#2E2621",         // Warm umber framing
     // 2D Accessible UI tokens
     primaryHex: "#3B82F6",
-    badgeClass: "bg-blue-500/15 text-blue-400 border border-blue-500/30",
+    badgeClass: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30",
     borderClass: "border-blue-500/40",
-    textClass: "text-blue-400",
+    textClass: "text-blue-600 dark:text-blue-400",
     chipBg: "bg-blue-500/10",
   }),
   HEC: Object.freeze({
@@ -68,9 +68,9 @@ export const BUILDING_ARCHITECTURAL_PALETTES = Object.freeze({
     trimColor: "#1A2E35",         // Graphite framing
     // 2D Accessible UI tokens
     primaryHex: "#14B8A6",
-    badgeClass: "bg-teal-500/15 text-teal-300 border border-teal-500/30",
+    badgeClass: "bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30",
     borderClass: "border-teal-500/40",
-    textClass: "text-teal-400",
+    textClass: "text-teal-600 dark:text-teal-400",
     chipBg: "bg-teal-500/10",
   }),
   IC: Object.freeze({
@@ -91,9 +91,9 @@ export const BUILDING_ARCHITECTURAL_PALETTES = Object.freeze({
     trimColor: "#2E244A",         // Silver-graphite framing
     // 2D Accessible UI tokens
     primaryHex: "#A855F7",
-    badgeClass: "bg-purple-500/15 text-purple-300 border border-purple-500/30",
+    badgeClass: "bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30",
     borderClass: "border-purple-500/40",
-    textClass: "text-purple-400",
+    textClass: "text-purple-600 dark:text-purple-400",
     chipBg: "bg-purple-500/10",
   }),
   CCC: Object.freeze({
@@ -114,9 +114,9 @@ export const BUILDING_ARCHITECTURAL_PALETTES = Object.freeze({
     trimColor: "#3B2A1C",         // Warm sandstone framing
     // 2D Accessible UI tokens
     primaryHex: "#F59E0B",
-    badgeClass: "bg-amber-500/15 text-amber-300 border border-amber-500/30",
+    badgeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30",
     borderClass: "border-amber-500/40",
-    textClass: "text-amber-400",
+    textClass: "text-amber-600 dark:text-amber-400",
     chipBg: "bg-amber-500/10",
   }),
 });

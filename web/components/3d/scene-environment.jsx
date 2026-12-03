@@ -1,25 +1,104 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useEffect, useMemo } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import * as THREE from "three";
 
-export const SceneEnvironment = memo(function SceneEnvironment() {
+export const SceneEnvironment = memo(function SceneEnvironment({
+  isDark = false,
+  dashboard = false,
+}) {
+  const { scene } = useThree();
+  const targetHex = dashboard
+    ? isDark
+      ? "#000000"
+      : "#FFFFFF"
+    : isDark
+    ? "#120F0D"
+    : "#FAF8F5";
+  const targetColor = useMemo(() => new THREE.Color(targetHex), [targetHex]);
+
+  // Keep initial background & fog synchronized cleanly
+  useEffect(() => {
+    if (!scene.background || !(scene.background instanceof THREE.Color)) {
+      scene.background = new THREE.Color(targetHex);
+    }
+    if (scene.fog && !scene.fog.color) {
+      scene.fog.color = new THREE.Color(targetHex);
+    }
+  }, [scene, targetHex]);
+
+  // Smooth 200ms color interpolation when toggling theme
+  useFrame((_, delta) => {
+    const step = Math.min(1, delta * 12);
+    if (scene.background instanceof THREE.Color) {
+      scene.background.lerp(targetColor, step);
+    }
+    if (scene.fog && scene.fog.color instanceof THREE.Color) {
+      scene.fog.color.lerp(targetColor, step);
+    }
+  });
+
+  if (dashboard && isDark) {
+    return (
+      <>
+        <color attach="background" args={["#000000"]} />
+        <ambientLight intensity={0.82} color="#FAFAFA" />
+        <hemisphereLight
+          skyColor="#18181B"
+          groundColor="#000000"
+          intensity={0.85}
+        />
+        <directionalLight
+          position={[24, 28, 20]}
+          intensity={2.25}
+          color="#FFF7EA"
+          castShadow
+          shadow-mapSize-width={1024}
+          shadow-mapSize-height={1024}
+          shadow-camera-far={85}
+          shadow-camera-left={-35}
+          shadow-camera-right={35}
+          shadow-camera-top={35}
+          shadow-camera-bottom={-35}
+          shadow-bias={-0.0003}
+          shadow-radius={3}
+        />
+        <directionalLight
+          position={[-24, 18, 12]}
+          intensity={0.95}
+          color="#E4E4E7"
+        />
+        <directionalLight
+          position={[0, 16, -28]}
+          intensity={0.5}
+          color="#F59E0B"
+        />
+        <directionalLight position={[0, -4, 0]} intensity={0.18} color="#A1A1AA" />
+        <fog attach="fog" args={["#000000", 38, 86]} />
+      </>
+    );
+  }
+
   return (
     <>
-      {/* Balanced ambient base to ensure all architectural facets and relief remain legible */}
-      <ambientLight intensity={0.85} color="#D9E3F0" />
+      <color attach="background" args={[targetHex]} />
 
-      {/* Hemisphere light providing natural twilight sky & ground color contrast */}
-      <hemisphereLight
-        skyColor="#1E293B"
-        groundColor="#0B1120"
-        intensity={0.8}
+      <ambientLight
+        intensity={isDark ? 0.85 : 1.1}
+        color={dashboard ? "#FFFFFF" : "#FFF7ED"}
       />
 
-      {/* Main Golden-Hour Key Light (Inspired by warm sunset in reference photo) */}
+      <hemisphereLight
+        skyColor={dashboard ? "#FFFFFF" : isDark ? "#2E2621" : "#FAF8F5"}
+        groundColor={dashboard ? "#E4E4E7" : isDark ? "#120F0D" : "#E5E0D8"}
+        intensity={isDark ? 0.85 : 0.95}
+      />
+
       <directionalLight
         position={[24, 28, 20]}
-        intensity={2.25}
-        color="#FFF5E0"
+        intensity={isDark ? 2.2 : 1.85}
+        color="#FFF4E0"
         castShadow
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
@@ -32,29 +111,25 @@ export const SceneEnvironment = memo(function SceneEnvironment() {
         shadow-radius={3}
       />
 
-      {/* Cool Twilight Fill Light from opposite quadrant to reveal architectural depth */}
       <directionalLight
         position={[-24, 18, 12]}
-        intensity={1.15}
-        color="#60A5FA"
+        intensity={isDark ? 0.95 : 0.85}
+        color={dashboard ? "#F4F4F5" : "#E7D8C9"}
       />
 
-      {/* Sunset Horizon Rim Light (Grazes rooflines, spires, and curved canopies) */}
       <directionalLight
         position={[0, 16, -28]}
-        intensity={0.65}
+        intensity={isDark ? 0.65 : 0.42}
         color="#FB923C"
       />
 
-      {/* Canopy Underside Bounce Light to soften deep shadows below entrance overhangs */}
       <directionalLight
         position={[0, -4, 0]}
-        intensity={0.18}
-        color="#38BDF8"
+        intensity={0.22}
+        color={dashboard ? "#E4E4E7" : "#D6CFC4"}
       />
 
-      {/* Atmospheric Fog aligned with #050816 dark interface theme (recessed for clear campus readability) */}
-      <fog attach="fog" args={["#101827", 65, 150]} />
+      <fog attach="fog" args={[targetHex, 40, 88]} />
     </>
   );
 });

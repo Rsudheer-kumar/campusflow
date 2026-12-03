@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
-import { ArrowRight, Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
+import React, { useState, useEffect, useCallback } from "react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function ResourceCardsGrid({
@@ -24,14 +24,12 @@ export function ResourceCardsGrid({
     setActiveIndex((prev) => (prev - 1 + totalItems) % totalItems);
   }, [totalItems]);
 
-  // Auto-advance orbit carousel every 4.5s when not hovered or interacting
   useEffect(() => {
     if (isPaused || totalItems <= 1) return;
-    const interval = setInterval(nextCard, 4500);
+    const interval = setInterval(nextCard, 5000);
     return () => clearInterval(interval);
   }, [isPaused, totalItems, nextCard]);
 
-  // Touch swipe support for mobile/tablet
   const handleTouchStart = (e) => {
     setTouchStartX(e.touches[0].clientX);
     setIsPaused(true);
@@ -53,9 +51,9 @@ export function ResourceCardsGrid({
   };
 
   return (
-    <section
+    <div
       className={cn(
-        "relative w-full py-16 md:py-24 bg-background overflow-hidden select-none",
+        "relative w-full py-16 md:py-20 overflow-hidden select-none",
         className
       )}
       onMouseEnter={() => setIsPaused(true)}
@@ -64,53 +62,46 @@ export function ResourceCardsGrid({
       onTouchEnd={handleTouchEnd}
       aria-label="Campus Resources Capabilities Carousel"
     >
-      {/* Background Soft Atmospheric Glow */}
-      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_70%_50%_at_50%_45%,var(--surface-2)_0%,transparent_75%)] opacity-50" />
-
       {/* Header Info */}
-      <div className="container mx-auto px-4 md:px-6 relative z-30 text-center max-w-3xl mx-auto mb-10 md:mb-14 pointer-events-auto">
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface border border-border mb-4 shadow-sm">
-          <Sparkles className="h-3.5 w-3.5 text-primary" />
-          <span className="text-xs font-semibold tracking-wider uppercase text-foreground/80">
-            {meta}
-          </span>
-        </div>
+      <div className="container mx-auto px-4 md:px-6 relative z-30 text-center max-w-3xl mx-auto mb-10 md:mb-12 pointer-events-auto">
+        <span className="text-xs font-mono font-semibold tracking-widest text-text-secondary uppercase mb-3 block">
+          {meta}
+        </span>
 
-        <h2 className="text-3xl md:text-5xl font-bold tracking-tight text-foreground mb-4 drop-shadow-sm leading-[1.15]">
+        <h2 className="text-3xl md:text-5xl font-extrabold tracking-tight text-text-primary mb-4 leading-[1.12]">
           {title}
         </h2>
 
-        <p className="text-base md:text-lg text-muted max-w-2xl mx-auto leading-relaxed">
+        <p className="text-base md:text-lg text-text-secondary max-w-2xl mx-auto leading-relaxed">
           {subtitle}
         </p>
       </div>
 
-      {/* 3D Orbit Carousel Stage (Rotates cleanly within the section space) */}
-      <div className="relative w-full max-w-6xl mx-auto h-[460px] sm:h-[490px] md:h-[520px] flex items-center justify-center">
+      {/* 3D Orbit Carousel Stage */}
+      <div className="relative w-full max-w-6xl mx-auto h-[460px] sm:h-[480px] md:h-[500px] flex items-center justify-center">
         {/* Navigation Arrow Left */}
         <button
           type="button"
           onClick={prevCard}
-          className="absolute left-2 sm:left-4 md:left-8 z-40 p-3 rounded-full bg-surface/90 hover:bg-surface border border-border text-foreground hover:text-primary shadow-xl backdrop-blur-md transition-all hover:scale-110 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          className="absolute left-2 sm:left-4 md:left-8 z-40 p-2.5 rounded-full bg-btn-primary-bg border border-border-ghost text-btn-primary-text hover:bg-transparent hover:text-text-primary shadow-md transition-all duration-200 active:scale-95 cursor-pointer focus-visible:outline-1.5 focus-visible:outline-text-primary"
           aria-label="Previous capability card"
         >
-          <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6" />
+          <ChevronLeft className="h-5 w-5" />
         </button>
 
         {/* Navigation Arrow Right */}
         <button
           type="button"
           onClick={nextCard}
-          className="absolute right-2 sm:right-4 md:right-8 z-40 p-3 rounded-full bg-surface/90 hover:bg-surface border border-border text-foreground hover:text-primary shadow-xl backdrop-blur-md transition-all hover:scale-110 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          className="absolute right-2 sm:right-4 md:right-8 z-40 p-2.5 rounded-full bg-btn-primary-bg border border-border-ghost text-btn-primary-text hover:bg-transparent hover:text-text-primary shadow-md transition-all duration-200 active:scale-95 cursor-pointer focus-visible:outline-1.5 focus-visible:outline-text-primary"
           aria-label="Next capability card"
         >
-          <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6" />
+          <ChevronRight className="h-5 w-5" />
         </button>
 
         {/* Cards Carousel Container */}
         <div className="relative w-full h-full flex items-center justify-center perspective-[1200px]">
           {items.map((item, idx) => {
-            // Compute wrapped difference from activeIndex
             const rawDiff = idx - activeIndex;
             let diff = rawDiff;
             if (rawDiff > totalItems / 2) diff = rawDiff - totalItems;
@@ -119,25 +110,26 @@ export function ResourceCardsGrid({
             const isFront = diff === 0;
             const angle = (diff * (2 * Math.PI)) / totalItems;
 
-            // Compute orbit geometry based on current window size
             const isFlank = Math.abs(diff) === 1;
             const isFar = Math.abs(diff) === 2;
             const isBack = Math.abs(diff) >= 3;
 
-            // Orbital depth calculations
-            const z = Math.cos(angle); // 1 = front, -1 = back
-            const depth = (z + 1) / 2; // 1 = front, 0 = back
+            const z = Math.cos(angle);
+            const depth = (z + 1) / 2;
 
-            // Responsive horizontal radius
-            // On mobile use tighter spread, on desktop use wider spread
-            const Rx = typeof window !== "undefined" && window.innerWidth < 640 ? 160 : typeof window !== "undefined" && window.innerWidth < 1024 ? 260 : 360;
+            const Rx =
+              typeof window !== "undefined" && window.innerWidth < 640
+                ? 150
+                : typeof window !== "undefined" && window.innerWidth < 1024
+                ? 250
+                : 350;
             const x = Math.sin(angle) * Rx;
-            const y = (1 - depth) * -22;
-            const scale = 0.72 + 0.28 * depth;
-            const opacity = isFront ? 1 : isFlank ? 0.78 : isFar ? 0.45 : 0.15;
-            const blur = isFront ? 0 : isFlank ? 0.5 : isFar ? 2 : 4;
+            const y = (1 - depth) * -16;
+            const scale = isFront ? 1 : isFlank ? 0.88 : isFar ? 0.76 : 0.65;
+            const opacity = isFront ? 1 : isFlank ? 0.86 : isFar ? 0.52 : 0.14;
+            const blur = isFront ? 0 : isFlank ? 0 : isFar ? 0.5 : 1;
             const zIndex = Math.round(depth * 50);
-            const rotateY = diff * -12;
+            const rotateY = diff * -9;
 
             return (
               <div
@@ -148,13 +140,15 @@ export function ResourceCardsGrid({
                   }
                 }}
                 className={cn(
-                  "absolute flex flex-col justify-between rounded-3xl p-6 sm:p-7 md:p-8",
-                  "w-[290px] sm:w-[340px] md:w-[380px] min-h-[290px] sm:min-h-[310px]",
-                  "border border-border bg-surface text-foreground shadow-2xl",
-                  "cursor-pointer transition-all duration-500 ease-out select-none",
+                  "group absolute flex flex-col justify-between rounded-2xl p-6 sm:p-7 md:p-8",
+                  "w-[300px] sm:w-[340px] md:w-[380px] h-[330px] sm:h-[350px]",
+                  "cursor-pointer transition-[transform,opacity,filter,background-color,border-color,box-shadow] duration-300 ease-out select-none overflow-hidden",
+                  "bg-bg-surface text-text-primary",
                   isFront
-                    ? "ring-1 ring-primary/40 shadow-[0_20px_50px_rgba(0,0,0,0.18)]"
-                    : "hover:border-primary/50"
+                    ? "border border-border-ghost shadow-[0_24px_56px_-14px_rgba(28,23,20,0.18)] dark:shadow-[0_25px_60px_-15px_rgba(8,5,3,0.65)] ring-1 ring-text-primary/15"
+                    : isFlank
+                    ? "border border-border-subtle hover:border-border-ghost shadow-[0_14px_32px_rgba(28,23,20,0.08)] dark:shadow-[0_15px_35px_rgba(8,5,3,0.45)]"
+                    : "border border-border-subtle shadow-sm"
                 )}
                 style={{
                   transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)}) rotateY(${rotateY.toFixed(1)}deg)`,
@@ -163,56 +157,51 @@ export function ResourceCardsGrid({
                   opacity: opacity.toFixed(2),
                   filter: blur > 0 ? `blur(${blur.toFixed(1)}px)` : "none",
                   zIndex,
-                  borderTop: `4px solid ${item.accentColor || "var(--primary)"}`,
                   pointerEvents: isBack ? "none" : "auto",
                 }}
               >
+                {/* Warm Editorial Top Highlight */}
+                <div
+                  className={cn(
+                    "absolute inset-x-0 top-0 h-[1.5px] pointer-events-none transition-opacity duration-200",
+                    isFront ? "bg-text-primary/65 opacity-100" : "bg-border-subtle opacity-50"
+                  )}
+                />
+
                 {/* Top Info: Index & Icon */}
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <span className="text-xs font-mono font-bold tracking-widest text-muted">
+                    <span className="text-xs font-mono font-bold tracking-widest text-text-secondary">
                       0{idx + 1}
                     </span>
-                    <div
-                      className="flex h-11 w-11 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110"
-                      style={{
-                        backgroundColor: `${item.accentColor || "var(--primary)"}18`,
-                        color: item.accentColor || "var(--primary)",
-                      }}
-                    >
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-bg-primary border border-border-subtle text-text-primary shadow-xs transition-transform duration-200 group-hover:scale-105">
                       {item.icon}
                     </div>
                   </div>
 
                   {/* Card Title */}
-                  <h3 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-foreground mb-1.5 transition-colors">
+                  <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary mb-1.5 leading-snug">
                     {item.title}
                   </h3>
 
                   {/* Category Tag */}
-                  <p
-                    className="text-xs font-semibold uppercase tracking-wider mb-3"
-                    style={{ color: item.accentColor || "var(--primary)" }}
-                  >
+                  <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-text-secondary mb-3">
                     {item.tag || "Core Capability"}
                   </p>
 
                   {/* Description */}
-                  <p className="text-xs sm:text-sm leading-relaxed text-muted line-clamp-3 sm:line-clamp-none">
+                  <p className="text-xs sm:text-sm leading-relaxed text-text-secondary font-normal">
                     {item.desc}
                   </p>
                 </div>
 
                 {/* Bottom CTA Bar */}
-                <div className="pt-4 mt-4 border-t border-border/50 flex items-center justify-between">
-                  <span className="text-xs font-bold tracking-wider uppercase text-primary flex items-center gap-1.5">
+                <div className="pt-4 mt-auto border-t border-border-subtle flex items-center justify-between">
+                  <span className="text-xs font-semibold tracking-wider uppercase text-text-primary flex items-center gap-2 transition-colors">
                     {item.linkText || "View Capability"}
                     <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
                   </span>
-                  <div
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: item.accentColor || "var(--primary)" }}
-                  />
+                  <div className="h-1.5 w-1.5 rounded-full bg-text-primary" />
                 </div>
               </div>
             );
@@ -222,24 +211,24 @@ export function ResourceCardsGrid({
 
       {/* Pagination Indicators / Direct Selection Dots */}
       <div className="relative z-30 flex items-center justify-center gap-2 mt-4">
-        <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-surface/90 border border-border shadow-md backdrop-blur-sm">
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-bg-surface border border-border-subtle shadow-sm backdrop-blur-md">
           {items.map((_, i) => (
             <button
               key={i}
               type="button"
               onClick={() => setActiveIndex(i)}
               className={cn(
-                "h-2 rounded-full transition-all duration-300",
+                "h-1.5 rounded-full transition-all duration-200 cursor-pointer",
                 activeIndex === i
-                  ? "w-8 bg-primary"
-                  : "w-2 bg-muted/40 hover:bg-muted"
+                  ? "w-6 bg-text-primary"
+                  : "w-1.5 bg-text-secondary/35 hover:bg-text-secondary"
               )}
               aria-label={`Jump to resource card ${i + 1}`}
             />
           ))}
         </div>
       </div>
-    </section>
+    </div>
   );
 }
 

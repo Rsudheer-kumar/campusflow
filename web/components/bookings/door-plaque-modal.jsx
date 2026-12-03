@@ -73,7 +73,7 @@ export function DoorPlaqueModal({ open, onClose, resource, onLaunchCameraScan })
 
           {/* QR Code Container */}
           <div className="flex justify-center py-2">
-            <div className="p-3 bg-white rounded-xl shadow-lg border border-slate-200">
+            <div className="p-3 bg-[#FAF8F5] rounded-xl shadow-lg border border-border-subtle">
               <QRCode value={qrPayload} size={190} />
             </div>
           </div>

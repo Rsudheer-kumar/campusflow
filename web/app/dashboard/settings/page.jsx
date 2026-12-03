@@ -169,7 +169,7 @@ export default function SettingsPage() {
             <Card className="p-6 space-y-5">
               <div className="flex items-center justify-between border-b border-border pb-4">
                 <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-full bg-gradient-to-br from-primary to-primary-bright text-white font-bold text-lg flex items-center justify-center border border-white/20 shadow-md">
+                  <div className="h-12 w-12 rounded-full bg-btn-primary-bg text-btn-primary-text font-bold text-lg flex items-center justify-center border border-border-subtle shadow-md">
                     {name
                       ? name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()
                       : 'CF'}

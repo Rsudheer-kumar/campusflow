@@ -106,7 +106,7 @@ export default function BookingsPage() {
         {/* Tab Filters */}
         <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
           <button type="button" onClick={() => setFilterTab("ALL")} className={cn("px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors", filterTab === "ALL"
-            ? "bg-primary text-white"
+            ? "bg-btn-primary-bg text-btn-primary-text"
             : "bg-surface text-muted hover:text-foreground border border-border")}>
             All Reservations ({bookings.length})
           </button>
@@ -116,17 +116,17 @@ export default function BookingsPage() {
             Pending Approval ({pendingBookings.length})
           </button>
           <button type="button" onClick={() => setFilterTab("ACTIVE")} className={cn("px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors", filterTab === "ACTIVE"
-            ? "bg-primary text-white"
+            ? "bg-btn-primary-bg text-btn-primary-text"
             : "bg-surface text-muted hover:text-foreground border border-border")}>
             Active &amp; Upcoming ({activeBookings.length})
           </button>
           <button type="button" onClick={() => setFilterTab("COMPLETED")} className={cn("px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors", filterTab === "COMPLETED"
-            ? "bg-primary text-white"
+            ? "bg-btn-primary-bg text-btn-primary-text"
             : "bg-surface text-muted hover:text-foreground border border-border")}>
             Completed ({completedBookings.length})
           </button>
           <button type="button" onClick={() => setFilterTab("CANCELLED")} className={cn("px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors", filterTab === "CANCELLED"
-            ? "bg-primary text-white"
+            ? "bg-btn-primary-bg text-btn-primary-text"
             : "bg-surface text-muted hover:text-foreground border border-border")}>
             Cancelled &amp; Rejected ({cancelledBookings.length})
           </button>
@@ -244,8 +244,8 @@ export default function BookingsPage() {
 
                     {/* Relocation Notification Banner */}
                     {booking.relocationAudit?.displacedAt && (
-                      <div className="p-2.5 rounded bg-blue-500/10 border border-blue-500/30 text-xs text-blue-300 flex items-center gap-2">
-                        <AlertCircle className="h-4 w-4 shrink-0 text-blue-400" />
+                      <div className="p-2.5 rounded bg-amber-500/10 border border-amber-500/30 text-xs text-text-primary flex items-center gap-2">
+                        <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                         <span>
                           <strong>Relocation Scheduled:</strong> {booking.relocationAudit.reason} ({booking.relocationAudit.alternativeOffered})
                         </span>

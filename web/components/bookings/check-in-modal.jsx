@@ -388,7 +388,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
           <div className="space-y-4 text-center py-4">
             <div className="relative mx-auto w-16 h-16 rounded-full bg-success/20 text-success flex items-center justify-center shadow-lg border-2 border-success/30 animate-in zoom-in-75 duration-300">
               <DoorOpen className="h-8 w-8 text-success" />
-              <div className="absolute -top-1 -right-1 p-1 bg-primary rounded-full text-white">
+              <div className="absolute -top-1 -right-1 p-1 bg-btn-primary-bg rounded-full text-btn-primary-text">
                 <Sparkles className="h-3.5 w-3.5" />
               </div>
             </div>
@@ -516,7 +516,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
                 }}
                 className={`py-1.5 px-2 rounded-md font-medium flex items-center justify-center gap-1.5 transition-colors ${
                   activeTab === "camera"
-                    ? "bg-primary text-white shadow-sm"
+                    ? "bg-btn-primary-bg text-btn-primary-text shadow-sm"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -532,7 +532,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
                 }}
                 className={`py-1.5 px-2 rounded-md font-medium flex items-center justify-center gap-1.5 transition-colors ${
                   activeTab === "plaque"
-                    ? "bg-primary text-white shadow-sm"
+                    ? "bg-btn-primary-bg text-btn-primary-text shadow-sm"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -548,7 +548,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
                 }}
                 className={`py-1.5 px-2 rounded-md font-medium flex items-center justify-center gap-1.5 transition-colors ${
                   activeTab === "manual"
-                    ? "bg-primary text-white shadow-sm"
+                    ? "bg-btn-primary-bg text-btn-primary-text shadow-sm"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -560,7 +560,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
             {/* TAB 1: LIVE CAMERA SCANNER */}
             {activeTab === "camera" && (
               <div className="space-y-3">
-                <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black border-2 border-primary/40 flex items-center justify-center shadow-lg">
+                <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-[#120F0D] border-2 border-primary/40 flex items-center justify-center shadow-lg">
                   <video
                     ref={videoRef}
                     autoPlay
@@ -656,7 +656,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
                   <p className="text-[11px] text-muted">{building} {floor ? `• ${floor}` : ""}</p>
 
                   <div className="flex justify-center py-1">
-                    <div className="p-2 bg-white rounded-lg shadow-sm border border-slate-200">
+                    <div className="p-2 bg-[#FAF8F5] rounded-lg shadow-sm border border-border-subtle">
                       <QRCode value={`CAMPUSFLOW-DOOR:${resourceCode}:${resObj?._id || ""}`} size={160} />
                     </div>
                   </div>

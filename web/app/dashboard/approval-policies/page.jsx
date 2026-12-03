@@ -441,7 +441,7 @@ export default function ApprovalPoliciesPage() {
                 onClick={() => setScopeFilter("ALL")}
                 className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                   scopeFilter === "ALL"
-                    ? "bg-primary text-white"
+                    ? "bg-btn-primary-bg text-btn-primary-text"
                     : "bg-surface text-muted hover:text-foreground border border-border"
                 }`}
               >
@@ -452,7 +452,7 @@ export default function ApprovalPoliciesPage() {
                 onClick={() => setScopeFilter("RESOURCE")}
                 className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                   scopeFilter === "RESOURCE"
-                    ? "bg-primary text-white"
+                    ? "bg-btn-primary-bg text-btn-primary-text"
                     : "bg-surface text-muted hover:text-foreground border border-border"
                 }`}
               >
@@ -463,7 +463,7 @@ export default function ApprovalPoliciesPage() {
                 onClick={() => setScopeFilter("RESOURCE_TYPE")}
                 className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                   scopeFilter === "RESOURCE_TYPE"
-                    ? "bg-primary text-white"
+                    ? "bg-btn-primary-bg text-btn-primary-text"
                     : "bg-surface text-muted hover:text-foreground border border-border"
                 }`}
               >
@@ -478,7 +478,7 @@ export default function ApprovalPoliciesPage() {
                 onClick={() => setStatusFilter("ALL")}
                 className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                   statusFilter === "ALL"
-                    ? "bg-primary text-white"
+                    ? "bg-btn-primary-bg text-btn-primary-text"
                     : "bg-surface text-muted hover:text-foreground border border-border"
                 }`}
               >
@@ -489,7 +489,7 @@ export default function ApprovalPoliciesPage() {
                 onClick={() => setStatusFilter("ACTIVE")}
                 className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                   statusFilter === "ACTIVE"
-                    ? "bg-primary text-white"
+                    ? "bg-btn-primary-bg text-btn-primary-text"
                     : "bg-surface text-muted hover:text-foreground border border-border"
                 }`}
               >
@@ -500,7 +500,7 @@ export default function ApprovalPoliciesPage() {
                 onClick={() => setStatusFilter("INACTIVE")}
                 className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                   statusFilter === "INACTIVE"
-                    ? "bg-primary text-white"
+                    ? "bg-btn-primary-bg text-btn-primary-text"
                     : "bg-surface text-muted hover:text-foreground border border-border"
                 }`}
               >

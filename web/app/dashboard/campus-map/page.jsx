@@ -21,7 +21,7 @@ export default function CampusMapPage() {
             </Link>
             <div>
               <div className="flex items-center gap-2">
-                <Compass className="h-5 w-5 text-blue-400" />
+                <Compass className="h-5 w-5 text-text-primary" />
                 <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
                   Campus Digital Twin — Dedicated View
                 </h1>

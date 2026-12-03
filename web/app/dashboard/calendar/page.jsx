@@ -605,7 +605,7 @@ function CalendarView() {
               className={cn(
                 "px-3 py-1 rounded-full text-xs font-medium transition-colors",
                 selectedBlock === blk.id
-                  ? "bg-primary text-white"
+                  ? "bg-btn-primary-bg text-btn-primary-text"
                   : "bg-surface text-muted hover:text-foreground border border-border"
               )}
             >
@@ -649,7 +649,7 @@ function CalendarView() {
                     </div>
                     <div className="flex items-center gap-2 self-start sm:self-auto">
                       {h.scope === "BLOCK_SPECIFIC" && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-surface-2 text-foreground border border-border">
                           Block {h.targetBlocks?.join(", ")}
                         </span>
                       )}
@@ -736,7 +736,7 @@ function CalendarView() {
                   className={cn(
                     "px-3 py-1 text-xs font-semibold rounded transition-colors",
                     viewMode === "month"
-                      ? "bg-primary text-white shadow-xs"
+                      ? "bg-btn-primary-bg text-btn-primary-text shadow-xs"
                       : "text-muted hover:text-foreground"
                   )}
                 >
@@ -748,7 +748,7 @@ function CalendarView() {
                   className={cn(
                     "px-3 py-1 text-xs font-semibold rounded transition-colors",
                     viewMode === "week"
-                      ? "bg-primary text-white shadow-xs"
+                      ? "bg-btn-primary-bg text-btn-primary-text shadow-xs"
                       : "text-muted hover:text-foreground"
                   )}
                 >
@@ -760,7 +760,7 @@ function CalendarView() {
                   className={cn(
                     "px-3 py-1 text-xs font-semibold rounded transition-colors",
                     viewMode === "day"
-                      ? "bg-primary text-white shadow-xs"
+                      ? "bg-btn-primary-bg text-btn-primary-text shadow-xs"
                       : "text-muted hover:text-foreground"
                   )}
                 >
@@ -830,7 +830,7 @@ function CalendarView() {
                 <span>Academic Timetable</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-indigo-400 shadow-xs" />
+                <span className="h-2.5 w-2.5 rounded-full bg-text-secondary shadow-xs" />
                 <span>User Reservation</span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -977,7 +977,7 @@ function CalendarView() {
                             <span
                               className={cn(
                                 "h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold transition-transform",
-                                isToday && "bg-primary text-white font-extrabold shadow-sm",
+                                isToday && "bg-btn-primary-bg text-btn-primary-text font-extrabold shadow-sm",
                                 isSelected && !isToday && "ring-2 ring-primary bg-primary/15 text-primary font-black",
                                 !isToday && !isSelected && (isCurrentMonth ? "text-foreground font-bold" : "text-muted/60 font-medium")
                               )}
@@ -999,13 +999,13 @@ function CalendarView() {
                                 Full
                               </span>
                             ) : availability.isPartiallyBooked ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/35">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-2 text-foreground border border-border">
                                 {availability.availableHours}h Free
                               </span>
                             ) : availability.isPastDay ? (
                               <span className="text-[10px] text-muted/60 font-mono font-medium">Past</span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-2 text-foreground border border-border">
                                 12h Open
                               </span>
                             )}
@@ -1248,10 +1248,10 @@ function CalendarView() {
                                       className={cn(
                                         "h-full w-full rounded-[var(--radius-sm)] p-1.5 border text-foreground flex flex-col justify-between shadow-xs transition-all hover:scale-[1.01] cursor-pointer",
                                         isCurrentCell
-                                          ? "bg-gradient-to-br from-primary/35 to-[#1E293B] border-primary-bright ring-1 ring-primary/40 shadow-md"
+                                          ? "bg-gradient-to-br from-primary/25 to-bg-surface border-primary-bright ring-1 ring-primary/40 shadow-md"
                                           : isPastCell
-                                          ? "bg-gradient-to-br from-primary/15 to-[#0F172A] border-primary/30 opacity-80"
-                                          : "bg-gradient-to-br from-primary/25 to-[#1E293B] border-primary/50"
+                                          ? "bg-gradient-to-br from-primary/10 to-bg-primary border-primary/30 opacity-80"
+                                          : "bg-gradient-to-br from-primary/20 to-bg-surface border-primary/50"
                                       )}
                                       title={`Academic Timetable: ${matchingTt.courseCode} - ${matchingTt.courseTitle} (Click for details)`}
                                       onClick={(e) => {

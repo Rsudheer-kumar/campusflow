@@ -136,17 +136,17 @@ export default function ApprovalsPage() {
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted font-medium">Sort by:</span>
             <button type="button" onClick={() => setSortBy("deadline_asc")} className={cn("px-3 py-1 rounded-full text-xs font-medium transition-colors", sortBy === "deadline_asc"
-            ? "bg-primary text-white"
+            ? "bg-btn-primary-bg text-btn-primary-text"
             : "bg-surface text-muted hover:text-foreground border border-border")}>
               Urgency (Deadline First)
             </button>
             <button type="button" onClick={() => setSortBy("created_desc")} className={cn("px-3 py-1 rounded-full text-xs font-medium transition-colors", sortBy === "created_desc"
-            ? "bg-primary text-white"
+            ? "bg-btn-primary-bg text-btn-primary-text"
             : "bg-surface text-muted hover:text-foreground border border-border")}>
               Newest First
             </button>
             <button type="button" onClick={() => setSortBy("created_asc")} className={cn("px-3 py-1 rounded-full text-xs font-medium transition-colors", sortBy === "created_asc"
-            ? "bg-primary text-white"
+            ? "bg-btn-primary-bg text-btn-primary-text"
             : "bg-surface text-muted hover:text-foreground border border-border")}>
               Oldest First
             </button>
