@@ -196,7 +196,7 @@ export const VERIFIED_CAMPUS_BUILDINGS = [
     campus: "Central Campus",
     floors: 2,
     block: "BLOCK_D",
-    architecturalType: "seminar",
+    architecturalType: "modern",
     description:
       "Collaborative executive complex housing faculty collaborative rooms, departmental HOD suites, and seminar facilities.",
     // Procedural 3D scene placement (illustrative)

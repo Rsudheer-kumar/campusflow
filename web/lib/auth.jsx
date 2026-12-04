@@ -65,7 +65,7 @@ export function AuthProvider({ children }) {
         setIsLoading(true);
         try {
             const data = await api.auth.register(payload);
-            setUser(data.user);
+            setUser(null);
             return data;
         }
         finally {

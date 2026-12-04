@@ -196,10 +196,12 @@ function SignInForm() {
         role: regRole,
         department: regDepartment.trim(),
       });
-      setSuccessMessage("Account created successfully! Redirecting to dashboard...");
-      setTimeout(() => {
-        router.push("/dashboard");
-      }, 1000);
+      setEmail(regEmail.trim().toLowerCase());
+      setPassword("");
+      setRegPassword("");
+      setExistingUser(null);
+      setActiveTab("signin");
+      setSuccessMessage("Account created successfully. Please sign in with your new account.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create account. Please try again.");
     } finally {

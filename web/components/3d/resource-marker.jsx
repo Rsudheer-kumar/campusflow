@@ -51,10 +51,11 @@ function getRingMaterial(color) {
     }
     return mat;
 }
-export const ResourceMarker = memo(function ResourceMarker({ buildingId, position, label, count, badgeText, status = "available", onClick, onSelect, selected = false, labelOffset = [0, 0.72, 0], }) {
+export const ResourceMarker = memo(function ResourceMarker({ buildingId, position, label, count, totalCount, availabilityKnown = false, status = "available", onClick, onSelect, selected = false, labelOffset = [0, 0.72, 0], }) {
     const [hovered, setHovered] = useState(false);
     const [isMounted, setIsMounted] = useState(false);
     const color = statusColorMap[status] || "#64748B";
+    const availabilityLabel = availabilityKnown && totalCount > 0 ? `${Math.round((count / totalCount) * 100)}% available` : "Availability unknown";
 
     const prefersReducedMotion = useReducedMotion();
     // Safely mount HTML overlay on animation frame to prevent React 19 concurrent unmount collision
@@ -103,9 +104,10 @@ export const ResourceMarker = memo(function ResourceMarker({ buildingId, positio
                 transition: "opacity 0.2s ease-out, transform 0.2s ease-out",
                 opacity: hovered || selected ? 1 : 0.85,
             }}>
-            <button type="button" aria-label={`${label}. ${count} resources. Status: ${status}.`} className={cn("flex cursor-pointer select-none flex-col items-center gap-1 transition-transform outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-full", selected ? "scale-105" : "scale-100 hover:scale-[1.03]")} onClick={(e) => {
+            <button type="button" aria-label={`${label}. ${availabilityLabel}.`} className={cn("flex cursor-pointer select-none flex-col items-center gap-1 transition-transform outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded-full", selected ? "scale-105" : "scale-100 hover:scale-[1.03]")} onClick={(e) => {
                 e.stopPropagation();
-                onClick?.();
+                if (buildingId && onSelect) onSelect(buildingId);
+                else onClick?.();
             }}>
               <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-[#111C30]/95 px-2.5 py-1 font-sans shadow-xl">
                 <span className="h-1.5 w-1.5 rounded-full shadow-[0_0_6px_rgba(0,0,0,0.5)]" style={{ backgroundColor: color, boxShadow: `0 0 7px ${color}` }}/>
@@ -116,10 +118,10 @@ export const ResourceMarker = memo(function ResourceMarker({ buildingId, positio
               {/* Contextual tooltip content only visible when selected */}
               {selected && (<div className="mt-1.5 w-max rounded-[var(--radius-md)] border border-border/80 bg-[#101A31] p-3.5 text-center shadow-2xl mx-auto cursor-default">
                   <p className="text-[11px] uppercase tracking-widest text-muted-foreground font-semibold mb-1">
-                    Status
+                    Availability
                   </p>
                   <span className="block font-bold capitalize text-base" style={{ color }}>
-                    {status}
+                    {availabilityLabel}
                   </span>
                 </div>)}
             </button>

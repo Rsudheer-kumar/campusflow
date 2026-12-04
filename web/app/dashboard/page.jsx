@@ -26,6 +26,7 @@ import { useAuth } from "@/lib/auth";
 
 const ACTIVE_RESERVATION_STATES = Object.freeze(["CONFIRMED", "PENDING", "CHECKED_IN"]);
 const REVIEWER_ROLES = Object.freeze(["ADMIN", "FACILITY_MANAGER", "DEPARTMENT_HEAD", "FACULTY"]);
+let recentDashboard = null;
 
 function resolveInstitutionalTimezone(user) {
   if (user?.preferences?.timezone && typeof user.preferences.timezone === "string") {
@@ -211,11 +212,13 @@ export default function DashboardPage() {
   const [sectionStatus, setSectionStatus] = useState({
     bookings: { isLoading: true, error: null },
     activeResources: { isLoading: true, error: null },
-    maintenanceResources: { isLoading: true, error: null },
     approvals: { isLoading: true, error: null },
   });
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [mapLoading, setMapLoading] = useState(false);
+  const [refreshClicked, setRefreshClicked] = useState(false);
+  const dashboardBusy = isRefreshing || mapLoading || Object.values(sectionStatus).some(section => section.isLoading);
   const requestIdRef = useRef(0);
 
   const isReviewer = useMemo(() => {
@@ -224,117 +227,52 @@ export default function DashboardPage() {
 
   const [lastFetchedAt, setLastFetchedAt] = useState(() => Date.now());
   const [scheduleTab, setScheduleTab] = useState("UPCOMING");
+  const accountKey = user?.id || user?._id;
 
   const loadDashboardData = useCallback(async () => {
     const currentRequestId = ++requestIdRef.current;
 
-    setSectionStatus({
-      bookings: { isLoading: true, error: null },
-      activeResources: { isLoading: true, error: null },
-      maintenanceResources: { isLoading: true, error: null },
-      approvals: { isLoading: true, error: null },
-    });
+    setIsRefreshing(true);
+    const snapshot = accountKey && recentDashboard?.account === accountKey &&
+      recentDashboard.reviewer === isReviewer && Date.now() - recentDashboard.time < 300000
+      ? recentDashboard.sections : {};
+    const sections = {};
 
-    const bookingsPromise = api.bookings.list({ limit: 50 });
-    const activeResPromise = api.resources.list({ status: "ACTIVE", limit: 1 });
-    const maintResPromise = api.resources.list({ status: "MAINTENANCE", limit: 1 });
-    const approvalsPromise = isReviewer
-      ? api.approvals.getPending({ limit: 1 })
-      : Promise.resolve(null);
-
-    const [bookingsResult, activeResult, maintResult, approvalsResult] =
-      await Promise.allSettled([
-        bookingsPromise,
-        activeResPromise,
-        maintResPromise,
-        approvalsPromise,
-      ]);
-
-    if (currentRequestId !== requestIdRef.current) return;
-
-    if (bookingsResult.status === "fulfilled") {
-      const list = bookingsResult.value?.bookings || bookingsResult.value?.items || [];
-      setRawBookings(list);
-      setSectionStatus((prev) => ({
-        ...prev,
-        bookings: { isLoading: false, error: null },
-      }));
-    } else {
-      setRawBookings([]);
-      setSectionStatus((prev) => ({
-        ...prev,
-        bookings: {
-          isLoading: false,
-          error: bookingsResult.reason?.message || "Failed to load reservations",
-        },
-      }));
-    }
-
-    if (activeResult.status === "fulfilled") {
-      const total =
-        typeof activeResult.value?.total === "number" ? activeResult.value.total : 0;
-      setActiveResourcesTotal(total);
-      setSectionStatus((prev) => ({
-        ...prev,
-        activeResources: { isLoading: false, error: null },
-      }));
-    } else {
-      setActiveResourcesTotal(null);
-      setSectionStatus((prev) => ({
-        ...prev,
-        activeResources: {
-          isLoading: false,
-          error: activeResult.reason?.message || "Failed to load facilities",
-        },
-      }));
-    }
-
-    if (maintResult.status === "fulfilled") {
-      setSectionStatus((prev) => ({
-        ...prev,
-        maintenanceResources: { isLoading: false, error: null },
-      }));
-    } else {
-      setSectionStatus((prev) => ({
-        ...prev,
-        maintenanceResources: {
-          isLoading: false,
-          error: maintResult.reason?.message || "Failed to load maintenance status",
-        },
-      }));
-    }
-
-    if (isReviewer) {
-      if (approvalsResult.status === "fulfilled") {
-        const total =
-          typeof approvalsResult.value?.total === "number"
-            ? approvalsResult.value.total
-            : 0;
-        setPendingApprovalsTotal(total);
-        setSectionStatus((prev) => ({
-          ...prev,
-          approvals: { isLoading: false, error: null },
-        }));
-      } else {
-        setPendingApprovalsTotal(null);
-        setSectionStatus((prev) => ({
-          ...prev,
-          approvals: {
-            isLoading: false,
-            error: approvalsResult.reason?.message || "Failed to load approvals",
-          },
-        }));
+    const runSection = async (key, request, onSuccess, onFailure) => {
+      if (Object.hasOwn(snapshot, key)) {
+        onSuccess?.(snapshot[key]);
+        setSectionStatus(prev => ({ ...prev, [key]: { isLoading: false, error: null } }));
       }
-    } else {
-      setSectionStatus((prev) => ({
-        ...prev,
-        approvals: { isLoading: false, error: null },
-      }));
-    }
+      try {
+        const result = await request;
+        if (currentRequestId !== requestIdRef.current) return;
+        onSuccess?.(result);
+        sections[key] = result;
+        setSectionStatus((prev) => ({ ...prev, [key]: { isLoading: false, error: null } }));
+      } catch (error) {
+        if (currentRequestId !== requestIdRef.current) return;
+        onFailure?.();
+        setSectionStatus((prev) => ({ ...prev, [key]: { isLoading: false, error: error?.message || "Failed to load data" } }));
+      }
+    };
 
-    setLastFetchedAt(Date.now());
-    setIsRefreshing(false);
-  }, [isReviewer]);
+    await Promise.all([
+      runSection("bookings", api.bookings.list({ limit: 50 }),
+        (result) => setRawBookings(result?.bookings || result?.items || []),
+        () => setRawBookings([])),
+      runSection("activeResources", api.resources.list({ status: "ACTIVE", limit: 1 }),
+        (result) => setActiveResourcesTotal(typeof result?.total === "number" ? result.total : 0),
+        () => setActiveResourcesTotal(null)),
+      runSection("approvals", isReviewer ? api.approvals.getPending({ limit: 1 }) : Promise.resolve(null),
+        (result) => { if (isReviewer) setPendingApprovalsTotal(typeof result?.total === "number" ? result.total : 0); },
+        () => setPendingApprovalsTotal(null)),
+    ]);
+    if (currentRequestId === requestIdRef.current) {
+      if (accountKey) recentDashboard = { account: accountKey, reviewer: isReviewer, sections, time: Date.now() };
+      setLastFetchedAt(Date.now());
+      setIsRefreshing(false);
+    }
+  }, [isReviewer, accountKey]);
 
   useEffect(() => {
     let ignore = false;
@@ -346,10 +284,12 @@ export default function DashboardPage() {
     return () => {
       ignore = true;
       clearTimeout(timer);
+      requestIdRef.current = requestIdRef.current + 1;
     };
   }, [loadDashboardData]);
 
   const handleRefresh = () => {
+    setRefreshClicked(true);
     setBannerDismissed(false);
     setIsRefreshing(true);
     setWorkspaceRefreshKey((k) => k + 1);
@@ -427,9 +367,6 @@ export default function DashboardPage() {
     }
     if (sectionStatus.activeResources.error) {
       errors.push({ shortLabel: "Facilities", message: sectionStatus.activeResources.error });
-    }
-    if (sectionStatus.maintenanceResources.error) {
-      errors.push({ shortLabel: "Maintenance", message: sectionStatus.maintenanceResources.error });
     }
     if (isReviewer && sectionStatus.approvals.error) {
       errors.push({ shortLabel: "Approvals", message: sectionStatus.approvals.error });
@@ -814,12 +751,14 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={handleRefresh}
-              disabled={isRefreshing || Object.values(sectionStatus).some((s) => s.isLoading)}
+              disabled={dashboardBusy}
+              aria-busy={dashboardBusy}
               aria-label="Refresh dashboard metrics"
               title="Refresh dashboard metrics"
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--dash-card)] hover:bg-[var(--dash-card-hover)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] border border-[var(--dash-border)] hover:border-[var(--dash-border-hover)] transition-all disabled:opacity-50 cursor-pointer"
+              className="flex h-9 gap-2 px-2 items-center justify-center rounded-xl bg-[var(--dash-card)] text-[var(--dash-text)] border border-[var(--dash-border)] cursor-pointer"
             >
-              <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin text-[var(--dash-text)]" : ""}`} />
+              <RefreshCw className={`h-4 w-4 ${dashboardBusy ? "animate-spin" : ""}`} />
+              <span role="status" className="text-xs">{dashboardBusy ? "Refreshing…" : refreshClicked && !partialFailures.length ? "Updated" : "Refresh"}</span>
             </button>
           </div>
         </div>
@@ -980,6 +919,7 @@ export default function DashboardPage() {
         <section aria-label="3D Campus Digital Twin">
           <CampusWorkspace
             onMetricsUpdate={setCampusMetrics}
+            onLoadingChange={setMapLoading}
             refreshKey={workspaceRefreshKey}
             asideContent={rightStackContent}
             leftFooterContent={leftFooterContent}

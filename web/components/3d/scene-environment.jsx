@@ -1,8 +1,42 @@
 "use client";
 
-import { memo, useEffect, useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+
+function FixedSunEffect({ isDark }) {
+  const sunColor = isDark ? "#FCD34D" : "#FFFBEB";
+  const haloColor = isDark ? "#F59E0B" : "#FDE68A";
+
+  return (
+    <group position={[18, 21, -22]}>
+      <mesh>
+        <sphereGeometry args={[1.5, 24, 24]} />
+        <meshBasicMaterial color={sunColor} fog={false} toneMapped={false} />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[3.2, 24, 24]} />
+        <meshBasicMaterial
+          color={haloColor}
+          transparent
+          opacity={isDark ? 0.16 : 0.28}
+          depthWrite={false}
+          fog={false}
+        />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[5.2, 24, 24]} />
+        <meshBasicMaterial
+          color={haloColor}
+          transparent
+          opacity={isDark ? 0.06 : 0.12}
+          depthWrite={false}
+          fog={false}
+        />
+      </mesh>
+    </group>
+  );
+}
 
 export const SceneEnvironment = memo(function SceneEnvironment({
   isDark = false,
@@ -17,16 +51,6 @@ export const SceneEnvironment = memo(function SceneEnvironment({
     ? "#120F0D"
     : "#FAF8F5";
   const targetColor = useMemo(() => new THREE.Color(targetHex), [targetHex]);
-
-  // Keep initial background & fog synchronized cleanly
-  useEffect(() => {
-    if (!scene.background || !(scene.background instanceof THREE.Color)) {
-      scene.background = new THREE.Color(targetHex);
-    }
-    if (scene.fog && !scene.fog.color) {
-      scene.fog.color = new THREE.Color(targetHex);
-    }
-  }, [scene, targetHex]);
 
   // Smooth 200ms color interpolation when toggling theme
   useFrame((_, delta) => {
@@ -75,6 +99,7 @@ export const SceneEnvironment = memo(function SceneEnvironment({
           color="#F59E0B"
         />
         <directionalLight position={[0, -4, 0]} intensity={0.18} color="#A1A1AA" />
+        <FixedSunEffect isDark={true} />
         <fog attach="fog" args={["#000000", 38, 86]} />
       </>
     );
@@ -128,6 +153,8 @@ export const SceneEnvironment = memo(function SceneEnvironment({
         intensity={0.22}
         color={dashboard ? "#E4E4E7" : "#D6CFC4"}
       />
+
+      <FixedSunEffect isDark={isDark} />
 
       <fog attach="fog" args={[targetHex, 40, 88]} />
     </>

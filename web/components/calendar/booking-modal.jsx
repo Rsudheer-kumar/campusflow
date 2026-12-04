@@ -3,6 +3,8 @@ import { useMemo, useEffect, useState } from "react";
 import Link from "next/link";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { bookingStartHours, bookingEndHours } from "@/lib/booking-hours";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { AlertCircle, Clock, Building2, ShieldCheck, Wrench } from "lucide-react";
@@ -19,13 +21,13 @@ function getInitialValues(initialStartAt, initialEndAt, tz = "UTC") {
         const eParts = utcToLocalParts(initialEndAt, tz);
         return {
             date: sParts.date,
-            startTime: sParts.time,
-            endTime: eParts.time,
+            startTime: bookingStartHours.some(option => option.value === sParts.time) ? sParts.time : "",
+            endTime: bookingEndHours.some(option => option.value === eParts.time) ? eParts.time : "",
         };
     }
     const nowParts = utcToLocalParts(new Date(), tz);
     const [nowH] = (nowParts.time || "08:00").split(":").map(Number);
-    const nextHour = Math.min(20, Math.max(8, (nowH || 8) + 1));
+    const nextHour = Math.min(19, Math.max(8, nowH + 1));
     return {
         date: nowParts.date,
         startTime: `${String(nextHour).padStart(2, "0")}:00`,
@@ -39,6 +41,7 @@ function BookingModalContent({ open, onClose, resource, initialStartAt, initialE
     const [initial] = useState(() => getInitialValues(initialStartAt, initialEndAt, targetTz));
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
+    const [descriptionError, setDescriptionError] = useState(false);
     const [date, setDate] = useState(initial.date);
     const [startTime, setStartTime] = useState(initial.startTime);
     const [endTime, setEndTime] = useState(initial.endTime);
@@ -111,6 +114,7 @@ function BookingModalContent({ open, onClose, resource, initialStartAt, initialE
     }
     const handleClose = () => {
         setConflictError(null);
+        setDescriptionError(false);
         onClose();
     };
     const handleSubmit = async (e) => {
@@ -118,6 +122,12 @@ function BookingModalContent({ open, onClose, resource, initialStartAt, initialE
         if (!resource)
             return;
         setConflictError(null);
+
+        if (!description.trim()) {
+            setDescriptionError(true);
+            return;
+        }
+        setDescriptionError(false);
 
         if (holidayOnDate) {
             setConflictError({
@@ -281,13 +291,13 @@ function BookingModalContent({ open, onClose, resource, initialStartAt, initialE
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Input label="Date" type="date" required value={date} onChange={(e) => setDate(e.target.value)}/>
 
-            <Input label={`Start Time (${tzLabel})`} type="time" required step="1800" value={startTime} onChange={(e) => setStartTime(e.target.value)}/>
+            <Select label={`Start hour (${tzLabel})`} required placeholder="Select hour" options={bookingStartHours} value={startTime} onChange={(e) => setStartTime(e.target.value)}/>
 
-            <Input label={`End Time (${tzLabel})`} type="time" required step="1800" value={endTime} onChange={(e) => setEndTime(e.target.value)}/>
+            <Select label={`End hour (${tzLabel})`} required placeholder="Select hour" options={bookingEndHours} value={endTime} onChange={(e) => setEndTime(e.target.value)}/>
           </div>
 
           {/* Description */}
-          <Textarea label="Purpose / Notes (Optional)" rows={2} placeholder="Describe the activity, equipment requirements, or attendee details..." value={description} onChange={(e) => setDescription(e.target.value)}/>
+          <Textarea label={<>Purpose / Notes {descriptionError && <span className="text-danger">(Required)</span>}</>} rows={2} aria-required="true" error={descriptionError ? "Please enter the purpose or notes for your reservation." : undefined} maxLength={1000} placeholder="Describe the activity, equipment requirements, or attendee details..." value={description} onChange={(e) => { setDescription(e.target.value); if (e.target.value.trim()) setDescriptionError(false); }}/>
 
           <div className="space-y-1.5 pt-0.5">
             <div className="text-[11px] text-muted flex items-center gap-1.5">

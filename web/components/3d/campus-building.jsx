@@ -821,6 +821,79 @@ const ProceduralBuilding = memo(function ProceduralBuilding({
           />
         </group>
       )}
+
+      {/* Block D: slim Modern Building 05-inspired facade. It deliberately uses
+          the existing placement and footprint so markers, room availability, and
+          the wider campus composition remain unchanged. */}
+      {type === "modern" && (
+        <group>
+          {/* Recessed, dark-glazed entrance level */}
+          <mesh
+            position={[0, -h * 0.24, 0]}
+            castShadow
+            receiveShadow
+            geometry={getBoxGeometry(w * 0.8, h * 0.42, d * 0.58)}
+            material={materials.mullion}
+          />
+          <mesh
+            position={[0, -h * 0.24, d * 0.315]}
+            geometry={getBoxGeometry(w * 0.7, h * 0.3, 0.05)}
+            material={materials.glass}
+          />
+
+          {/* Long, shallow white four-storey block with continuous balconies */}
+          <mesh
+            position={[0, h * 0.05, 0]}
+            castShadow
+            receiveShadow
+            geometry={getBoxGeometry(w * 0.78, h * 1.02, d * 0.58)}
+            material={materials.precastTrim}
+          />
+          {[-0.28, -0.04, 0.2, 0.44].map((yNorm, floorIndex) => (
+            <group key={`modern-building-floor-${floorIndex}`} position={[0, h * yNorm, d * 0.315]}>
+              <mesh
+                geometry={getBoxGeometry(w * 0.72, h * 0.15, 0.055)}
+                material={materials.glass}
+              />
+              <mesh
+                position={[0, -h * 0.115, d * 0.035]}
+                castShadow
+                geometry={getBoxGeometry(w * 0.92, 0.1, d * 0.68)}
+                material={materials.observatoryDome}
+              />
+              <mesh
+                position={[0, -h * 0.06, d * 0.065]}
+                geometry={getBoxGeometry(w * 0.8, 0.055, 0.06)}
+                material={materials.secondaryBody}
+              />
+            </group>
+          ))}
+
+          {/* White overhanging roof cap and compact roof service volume */}
+          <group position={[0, h * 0.57, 0]}>
+            <mesh
+              castShadow
+              receiveShadow
+              geometry={getBoxGeometry(w * 0.98, 0.16, d * 0.72)}
+              material={materials.observatoryDome}
+            />
+            <mesh
+              position={[-w * 0.15, 0.25, -d * 0.04]}
+              geometry={getBoxGeometry(w * 0.44, 0.42, d * 0.38)}
+              material={materials.secondaryBody}
+            />
+          </group>
+
+          {/* Angled white entry support, echoing the supplied building model */}
+          <mesh
+            position={[w * 0.33, -h * 0.2, d * 0.36]}
+            rotation={[0, 0, -0.34]}
+            castShadow
+            geometry={getBoxGeometry(0.16, h * 0.52, 0.22)}
+            material={materials.observatoryDome}
+          />
+        </group>
+      )}
     </group>
   );
 });
@@ -926,14 +999,7 @@ export const CampusBuilding = memo(function CampusBuilding({
         >
           <Suspense
             fallback={
-              <ProceduralBuilding
-                type={type}
-                materials={materials}
-                selected={selected}
-                w={w}
-                h={h}
-                d={d}
-              />
+              <mesh geometry={getBoxGeometry(w, h, d)} material={materials.body} />
             }
           >
             <BlenderBuildingModel modelPath={modelPath} h={h} />

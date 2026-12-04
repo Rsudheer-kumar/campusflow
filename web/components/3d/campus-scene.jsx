@@ -81,6 +81,7 @@ export function CampusScene({
 
       <WebGLErrorBoundary fallback={<SceneFallback />}>
         <Canvas
+          frameloop={dashboard ? "demand" : "always"}
           shadows="percentage"
           gl={{ powerPreference: "high-performance", antialias: true, stencil: false, alpha: true }}
           dpr={[1, 1.25]}
@@ -131,6 +132,8 @@ export function CampusScene({
                       ]}
                       label={b.name}
                       count={availableCount}
+                      totalCount={totalCount}
+                      availabilityKnown={Boolean(avail?.summary) && (avail.summary.counts?.unknown ?? 0) === 0}
                       badgeText={badgeLabel}
                       status={visualState}
                       selected={isSelected}

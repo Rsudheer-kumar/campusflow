@@ -141,6 +141,8 @@ function CalendarView() {
   // Data state
   const [timetables, setTimetables] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [selectedHour, setSelectedHour] = useState(null);
+  const [bookingDuration, setBookingDuration] = useState(1);
   const nowMs = useBookingClock(bookings);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingResources, setIsLoadingResources] = useState(true);
@@ -456,7 +458,7 @@ function CalendarView() {
   };
 
   // Open booking modal for a specific day and hour
-  const handleOpenBooking = useCallback((dayDate, hour) => {
+  const handleOpenBooking = useCallback((dayDate, hour, duration = 1) => {
     const currentTime = Date.now();
     if (activeResource?.status === "MAINTENANCE") {
       setMaintenanceNoticeFacility(activeResource);
@@ -465,7 +467,7 @@ function CalendarView() {
     const dayDateStr = dayDate.toISOString().slice(0, 10);
 
     const start = localToUtc(dayDateStr, `${String(hour).padStart(2, "0")}:00`, facilityTz);
-    const end = localToUtc(dayDateStr, `${String(hour + 1).padStart(2, "0")}:00`, facilityTz);
+    const end = localToUtc(dayDateStr, `${String(hour + duration).padStart(2, "0")}:00`, facilityTz);
 
     if (end.getTime() <= currentTime) {
       return;
@@ -1205,7 +1207,7 @@ function CalendarView() {
                     </div>
 
                     {/* Hourly Rows (08:00 to 20:00) */}
-                    <div className="divide-y divide-border/40">
+                    <div className="relative divide-y divide-border/40">
                       {hours.map((hour) => {
                         const timeLabel = `${String(hour).padStart(2, "0")}:00`;
                         const isNowHour = now.getHours() === hour;
@@ -1365,23 +1367,6 @@ function CalendarView() {
                                     </div>
                                   )}
 
-                                  {/* 3. Official Campus Holiday Closure */}
-                                  {matchingHoliday && !matchingTt && !matchingBk && (
-                                    <div
-                                      className="h-full w-full rounded-lg p-1.5 border border-amber-400/50 bg-amber-500/15 text-amber-800 dark:text-amber-200 flex flex-col justify-center items-center text-center shadow-xs cursor-not-allowed select-none"
-                                      title={`Campus Closed: ${matchingHoliday.name} (${
-                                        matchingHoliday.reason || "Official Holiday"
-                                      })`}
-                                    >
-                                      <span className="text-[10px] font-bold tracking-wide uppercase">
-                                        Holiday
-                                      </span>
-                                      <span className="text-[9px] opacity-85 truncate max-w-full">
-                                        {matchingHoliday.name}
-                                      </span>
-                                    </div>
-                                  )}
-
                                   {/* 4. Empty Slot: Maintenance vs Past vs Future Bookable */}
                                   {!matchingTt && !matchingBk && !matchingHoliday && (
                                     isMaintenanceFacility ? (
@@ -1409,6 +1394,33 @@ function CalendarView() {
                           </div>
                         );
                       })}
+                      <div className="absolute inset-0 grid grid-cols-8 pointer-events-none">
+                        <div />
+                        {weekDays.map((day) => {
+                          const date = day.toISOString().slice(0, 10);
+                          const holiday = getHolidayForDate(date);
+                          return (
+                            <div key={date} className="p-1">
+                              {holiday && (
+                                <button
+                                  type="button"
+                                  className="pointer-events-auto h-full w-full rounded-xl border border-amber-300 border-l-[5px] border-l-amber-600 bg-amber-50 text-amber-900 shadow-sm flex flex-col items-center justify-center gap-2 text-center px-2 cursor-pointer"
+                                  onClick={() => setNoticeHoliday({
+                                    name: holiday.name,
+                                    date: holiday.date || date,
+                                    reason: holiday.reason || "Official Institutional Campus Holiday",
+                                    scope: holiday.scope || "CAMPUS_WIDE",
+                                  })}
+                                >
+                                  <span className="text-base font-semibold">Holiday</span>
+                                  <span className="text-sm text-amber-700">{holiday.name}</span>
+                                  <span className="text-sm text-amber-800/70">All day</span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 </Card>
@@ -1436,185 +1448,63 @@ function CalendarView() {
                     </Button>
                   </div>
 
-                  <div className="space-y-2">
-                    {hours.map((hour) => {
-                      const cellStartUtc = localToUtc(selectedDateStr, `${String(hour).padStart(2, "0")}:00`, facilityTz);
-                      const cellEndUtc = localToUtc(selectedDateStr, `${String(hour + 1).padStart(2, "0")}:00`, facilityTz);
-                      const isPastCell = cellEndUtc.getTime() <= now.getTime();
-                      const isCurrentCell = cellStartUtc.getTime() <= now.getTime() && now.getTime() < cellEndUtc.getTime();
-                      const matchingTt =
-                        timetables.find((tt) => new Date(tt.startAt) < cellEndUtc && new Date(tt.endAt) > cellStartUtc) ??
-                        null;
-                      const matchingBk =
-                        bookings.find((bk) => new Date(bk.startAt) < cellEndUtc && new Date(bk.endAt) > cellStartUtc) ??
-                        null;
-                      const matchingHoliday = getHolidayForDate(selectedDateStr);
-                      const isMaintenanceFacility = activeResource?.status === "MAINTENANCE";
-
-                      return (
-                        <div
-                          key={hour}
-                          className={cn(
-                            "p-3 rounded-[var(--radius-md)] border flex items-center justify-between gap-4 transition-colors",
-                            matchingHoliday
-                              ? "bg-amber-950/20 border-amber-500/30 text-amber-200"
-                              : matchingTt
-                              ? isEvent(matchingTt) ? "bg-emerald-500/10 border-emerald-500/40" : "bg-sky-500/10 border-sky-500/40"
-                              : matchingBk
-                              ? bookingColor(matchingBk, user)
-                              : isMaintenanceFacility
-                              ? "bg-red-950/15 border-red-500/30 text-foreground cursor-pointer hover:bg-red-950/25"
-                              : isPastCell
-                              ? "bg-surface-2/10 border-border/40 opacity-60 cursor-not-allowed"
-                              : "bg-surface border-border/60 hover:border-primary/40"
-                          )}
-                          onClick={() => {
-                            if (matchingHoliday) {
-                              setNoticeHoliday({
-                                name: matchingHoliday.name,
-                                date: matchingHoliday.date || selectedDateStr,
-                                reason: matchingHoliday.reason || "Official Institutional Campus Holiday",
-                                scope: matchingHoliday.scope || "CAMPUS_WIDE",
-                              });
-                            } else if (matchingTt) {
-                              setSelectedTimetable(matchingTt);
-                            } else if (matchingBk) {
-                              setSelectedBookingId(matchingBk._id);
-                            } else if (isMaintenanceFacility) {
-                              setMaintenanceNoticeFacility(activeResource);
-                            }
-                          }}
-                        >
+                  {getHolidayForDate(selectedDateStr) ? (() => {
+                    const holiday = getHolidayForDate(selectedDateStr);
+                    return (
+                      <div>
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
                           <div className="flex items-center gap-3">
-                            <span className="font-mono text-xs font-semibold text-muted w-14">
-                              {String(hour).padStart(2, "0")}:00
-                            </span>
-
-                            {matchingHoliday ? (
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <span className="font-bold text-amber-300 text-sm">
-                                    🏛️ {matchingHoliday.name}
-                                  </span>
-                                  <Badge variant="warning">Campus Closed</Badge>
-                                </div>
-                                <p className="text-xs text-amber-800 dark:text-amber-200 mt-0.5">
-                                  {matchingHoliday.reason || "Official campus holiday closure"}
-                                </p>
-                              </div>
-                            ) : matchingTt ? (
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <span className="font-bold text-primary-bright text-sm">
-                                    {matchingTt.courseCode} — {matchingTt.courseTitle}
-                                  </span>
-                                  <Badge variant={isCurrentCell ? "occupied" : "neutral"} dot={isCurrentCell}>
-                                    {isCurrentCell ? "In Progress" : isPastCell ? "Completed" : "Institutional Session"}
-                                  </Badge>
-                                </div>
-                                <p className="text-xs text-muted mt-0.5">
-                                  Instructor: {matchingTt.instructorName || "Faculty"} • Click to view class details
-                                </p>
-                              </div>
-                            ) : matchingBk ? (
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <span className="font-semibold text-sm">{matchingBk.title}</span>
-                                  <Badge variant="available" dot={isCurrentCell}>
-                                    {bookingStatusAt(matchingBk, nowMs)}
-                                  </Badge>
-                                </div>
-                                <p className="text-xs text-muted mt-0.5">
-                                  Active Reservation • Click to view reservation details
-                                </p>
-                              </div>
-                            ) : (
-                              <div className="flex items-center gap-2">
-                                {isMaintenanceFacility ? (
-                                  <span className="text-xs text-red-400/50 font-mono">— Maintenance Lock</span>
-                                ) : (
-                                  <>
-                                    <span className="text-sm font-medium text-muted">
-                                      {isPastCell ? "Past time slot" : "Available for booking"}
-                                    </span>
-                                    <Badge variant={isPastCell ? "neutral" : "available"}>
-                                      {isPastCell ? "Expired" : "Open"}
-                                    </Badge>
-                                  </>
-                                )}
-                              </div>
-                            )}
+                            <div className="rounded-lg bg-amber-100 p-3 text-amber-800 dark:bg-amber-900 dark:text-amber-100"><CalendarIcon className="h-6 w-6" /></div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">All-day holiday</p>
+                              <h4 className="mt-1 text-lg font-semibold">{holiday.name}</h4>
+                              <p className="text-sm text-amber-800 dark:text-amber-200">{holiday.reason || "Official campus closure"}</p>
+                            </div>
+                            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-100">Campus closed</span>
                           </div>
-
-                          <div>
-                            {matchingHoliday ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setNoticeHoliday({
-                                    name: matchingHoliday.name,
-                                    date: matchingHoliday.date || selectedDateStr,
-                                    reason: matchingHoliday.reason || "Official Institutional Campus Holiday",
-                                    scope: matchingHoliday.scope || "CAMPUS_WIDE",
-                                  });
-                                }}
-                                className="text-xs text-amber-300 border-amber-500/40"
-                              >
-                                View Notice
-                              </Button>
-                            ) : matchingTt ? (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedTimetable(matchingTt);
-                                }}
-                                className="text-xs"
-                              >
-                                <Eye className="h-3.5 w-3.5 mr-1" /> View Class
-                              </Button>
-                            ) : matchingBk ? (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedBookingId(matchingBk._id);
-                                }}
-                                className="text-xs text-emerald-400"
-                              >
-                                <Eye className="h-3.5 w-3.5 mr-1" /> View Booking
-                              </Button>
-                            ) : isMaintenanceFacility ? (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => setMaintenanceNoticeFacility(activeResource)}
-                                className="text-xs text-red-400/60 border-red-500/20 hover:bg-red-500/10 hover:text-red-300"
-                              >
-                                <Lock className="h-3.5 w-3.5 mr-1" /> Slot Locked
-                              </Button>
-                            ) : isPastCell ? (
-                              <Button size="sm" variant="secondary" disabled className="text-xs opacity-50">
-                                Unbookable
-                              </Button>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleOpenBooking(selectedDate, hour)}
-                              >
-                                Reserve Slot
-                              </Button>
-                            )}
+                          <div className="mt-5 grid grid-cols-2 gap-4 border-t border-amber-200 pt-5 dark:border-amber-800">
+                            <div><p className="text-sm text-amber-800 dark:text-amber-200">Duration</p><p className="font-semibold">All day</p></div>
+                            <div><p className="text-sm text-amber-800 dark:text-amber-200">Availability</p><p className="font-semibold">Bookings unavailable</p></div>
+                          </div>
+                          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                            <p className="text-sm text-amber-800 dark:text-amber-200">Reservations are disabled during this closure.</p>
+                            <Button variant="outline" size="sm" onClick={() => setNoticeHoliday({ name: holiday.name, date: holiday.date || selectedDateStr, reason: holiday.reason || "Official Institutional Campus Holiday", scope: holiday.scope || "CAMPUS_WIDE" })}>View notice</Button>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
+                        <div className="flex flex-col items-center gap-2 py-10 text-center">
+                          <CalendarIcon className="h-8 w-8 text-muted" />
+                          <p className="font-semibold text-foreground">No available time slots</p>
+                          <p className="text-sm text-muted">Campus facilities are closed for the entire day.</p>
+                          <Button variant="outline" size="sm" onClick={() => { const next = new Date(selectedDate); next.setUTCDate(next.getUTCDate() + 1); setSelectedDate(next); }}>Check next date →</Button>
+                        </div>
+                      </div>
+                    );
+                  })() : <>
+                    {(() => {
+                      const available = (hour) => {
+                        if (!activeResource || scheduleError || activeResource.status === "MAINTENANCE" || hour + bookingDuration > 20) return false;
+                        const start = localToUtc(selectedDateStr, `${String(hour).padStart(2, "0")}:00`, facilityTz);
+                        const end = localToUtc(selectedDateStr, `${String(hour + bookingDuration).padStart(2, "0")}:00`, facilityTz);
+                        return start.getTime() > nowMs && ![...timetables, ...bookings].some((entry) => new Date(entry.startAt) < end && new Date(entry.endAt) > start);
+                      };
+                      const valid = selectedHour !== null && available(selectedHour);
+                      return <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+                        <div className="rounded-xl border border-border bg-surface p-4">
+                          <div className="flex justify-between"><h4 className="font-semibold">Choose your time</h4><span className="text-xs text-emerald-700 dark:text-emerald-400">{hours.filter(available).length} available</span></div>
+                          <div className="mt-3 grid grid-cols-3 gap-2">{[1, 2, 3].map((duration) => <button key={duration} type="button" onClick={() => { setBookingDuration(duration); setSelectedHour(null); }} className={cn("rounded-md border px-2 py-2 text-sm", bookingDuration === duration ? "border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200" : "border-border text-muted")}>{duration} {duration === 1 ? "hour" : "hours"}</button>)}</div>
+                          {[["Morning", 8, 12], ["Afternoon", 12, 16], ["Evening", 16, 20]].map(([label, from, to]) => <div key={label} className="mt-4"><p className="mb-2 text-sm font-medium text-muted">{label}</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{hours.filter((hour) => hour >= from && hour < to).map((hour) => {
+                            const free = available(hour);
+                            const selected = valid && hour >= selectedHour && hour < selectedHour + bookingDuration;
+                            return <button key={hour} type="button" disabled={!free} onClick={() => setSelectedHour(hour)} className={cn("rounded-lg border px-2 py-2 text-center text-sm", selected ? "border-blue-600 bg-blue-600 text-white" : free ? "border-border bg-surface hover:border-blue-400" : "border-border bg-surface-2 text-muted opacity-60 cursor-not-allowed")}><span className="block font-semibold">{String(hour).padStart(2, "0")}:00</span><span className={cn("block text-xs", selected ? "text-white" : free ? "text-emerald-700 dark:text-emerald-400" : "text-muted")}>{selected ? "Selected" : free ? "Available" : "Unavailable"}</span></button>;
+                          })}</div></div>)}
+                        </div>
+                        <div className="rounded-xl border border-border bg-surface p-4"><h4 className="font-semibold">Booking summary</h4><div className="mt-3 rounded-lg bg-surface-2 p-3"><p className="text-sm font-semibold">{activeResource?.name || "Select a facility"}</p><p className="mt-1 text-xs text-muted">{activeResource?.code}</p></div>
+                          <dl className="mt-4 space-y-3 text-sm"><div className="flex justify-between gap-2"><dt className="text-muted">Date</dt><dd className="text-right">{fullSelectedDateLabel}</dd></div><div className="flex justify-between"><dt className="text-muted">Start time</dt><dd>{valid ? `${String(selectedHour).padStart(2, "0")}:00` : "Select a time"}</dd></div><div className="flex justify-between"><dt className="text-muted">End time</dt><dd>{valid ? `${String(selectedHour + bookingDuration).padStart(2, "0")}:00` : "—"}</dd></div><div className="flex justify-between"><dt className="text-muted">Duration</dt><dd>{bookingDuration} {bookingDuration === 1 ? "hour" : "hours"}</dd></div></dl>
+                          <Button className="mt-5 w-full" disabled={!valid} onClick={() => handleOpenBooking(selectedDate, selectedHour, bookingDuration)}>Continue to booking →</Button><p className="mt-3 text-center text-xs text-muted">Subject to campus approval</p>
+                        </div>
+                      </div>;
+                    })()}
+                  </>}
                 </Card>
               </div>
             )}

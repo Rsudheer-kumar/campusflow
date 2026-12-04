@@ -60,16 +60,21 @@ export function resolveReservationTimezone(resource) {
  * @param {string} [tz="UTC"] - IANA timezone identifier.
  * @returns {Date} Authoritative UTC Date object.
  */
+const utcFormatters = new Map();
 export function localToUtc(dateStr, timeStr, tz = "UTC") {
     try {
         const [y, m, d] = dateStr.split("-").map(Number);
         const [h, min] = timeStr.split(":").map(Number);
         const naive = new Date(Date.UTC(y, m - 1, d, h, min, 0, 0));
-        const formatter = new Intl.DateTimeFormat("en-US", {
-            timeZone: tz,
-            year: "numeric", month: "2-digit", day: "2-digit",
-            hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
-        });
+        let formatter = utcFormatters.get(tz);
+        if (!formatter) {
+            formatter = new Intl.DateTimeFormat("en-US", {
+                timeZone: tz,
+                year: "numeric", month: "2-digit", day: "2-digit",
+                hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+            });
+            utcFormatters.set(tz, formatter);
+        }
         const parts = formatter.formatToParts(naive);
         const get = (t) => parseInt(parts.find((p) => p.type === t)?.value || "0", 10);
         const tzAsUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") === 24 ? 0 : get("hour"), get("minute"), get("second"));

@@ -214,10 +214,8 @@ export const api = {
                 method: "POST",
                 body: JSON.stringify(payload),
             });
-            setStoredAccessToken(data.accessToken);
-            if (data.user) {
-                setStoredUser(data.user);
-            }
+            setStoredAccessToken(null);
+            setStoredUser(null);
             return data;
         },
         refresh: async () => {

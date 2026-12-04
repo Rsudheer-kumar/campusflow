@@ -14,7 +14,17 @@ export function ResourceCardsGrid({
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [touchStartX, setTouchStartX] = useState(null);
+  // Keep the first client render identical to the server render. The viewport is
+  // only available after hydration, so read it from an effect instead of render.
+  const [viewportWidth, setViewportWidth] = useState(null);
   const totalItems = items.length;
+
+  useEffect(() => {
+    const updateViewportWidth = () => setViewportWidth(window.innerWidth);
+    updateViewportWidth();
+    window.addEventListener("resize", updateViewportWidth);
+    return () => window.removeEventListener("resize", updateViewportWidth);
+  }, []);
 
   const nextCard = useCallback(() => {
     setActiveIndex((prev) => (prev + 1) % totalItems);
@@ -117,10 +127,9 @@ export function ResourceCardsGrid({
             const z = Math.cos(angle);
             const depth = (z + 1) / 2;
 
-            const Rx =
-              typeof window !== "undefined" && window.innerWidth < 640
-                ? 150
-                : typeof window !== "undefined" && window.innerWidth < 1024
+            const Rx = viewportWidth !== null && viewportWidth < 640
+              ? 150
+              : viewportWidth !== null && viewportWidth < 1024
                 ? 250
                 : 350;
             const x = Math.sin(angle) * Rx;

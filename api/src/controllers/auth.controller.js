@@ -67,7 +67,7 @@ export const login = async (req, res, next) => {
  */
 /**
  * POST /api/auth/register
- * Creates a new user in MongoDB, issues access token and sets refresh cookie
+ * Creates a new user. The user must sign in separately.
  */
 export const register = async (req, res, next) => {
   try {
@@ -90,7 +90,7 @@ export const register = async (req, res, next) => {
 
     const roles = role ? [role] : ['STUDENT'];
 
-    const { accessToken, refreshToken, user } = await AuthenticationService.register({
+    const { user } = await AuthenticationService.register({
       name: name.trim(),
       email: email.trim(),
       password,
@@ -98,16 +98,14 @@ export const register = async (req, res, next) => {
       department: department?.trim(),
     });
 
-    res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
+    res.clearCookie(REFRESH_COOKIE_NAME, {
       httpOnly: true,
       secure: env.isProduction,
       sameSite: 'lax',
       path: REFRESH_COOKIE_PATH,
-      maxAge: REFRESH_COOKIE_MAX_AGE,
     });
 
     sendSuccess(res, {
-      accessToken,
       user,
     }, 201);
   } catch (error) {

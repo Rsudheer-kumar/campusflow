@@ -1,31 +1,28 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   AlertTriangle,
-  Calendar,
-  Clock,
   Compass,
   Filter,
   Layers,
   MapPin,
-  RefreshCw,
-  SlidersHorizontal,
-  TableProperties,
   Users,
   ArrowRight,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useIsDarkTheme } from "@/lib/use-theme";
-import { isFacultyOrHodRoom } from "@/lib/utils";
+import { TwinToolbar } from "./twin-toolbar";
+import { isFacultyOrHodRoom, localToUtc, utcToLocalParts } from "@/lib/utils";
 import {
   VERIFIED_CAMPUS_BUILDINGS,
   getBuildingArchitecturalPalette,
 } from "@/lib/campus-data";
 import { getFacilityStatusMeta } from "@/lib/status-precedence";
-import { CampusScene } from "@/components/3d/campus-scene";
+const CampusScene = dynamic(() => import("@/components/3d/campus-scene").then((module) => module.CampusScene), { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm text-muted">Loading campus map…</div> });
+const availabilityCache = new Map();
 
 const BUILDING_TAB_LABELS = {
   "bld-turing": "Block A",
@@ -34,16 +31,9 @@ const BUILDING_TAB_LABELS = {
   "bld-central": "Auditorium",
 };
 
-function formatLocalDate(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
 export function CampusWorkspace({
-  standalone = false,
   onMetricsUpdate,
+  onLoadingChange,
   refreshKey = 0,
   headerAction = null,
   asideContent = null,
@@ -51,7 +41,6 @@ export function CampusWorkspace({
   className = "",
 }) {
   const { user } = useAuth();
-  const isDark = useIsDarkTheme();
   const isStudent = Boolean(
     user?.roles?.includes("STUDENT") &&
       !user?.roles?.some((r) =>
@@ -59,62 +48,77 @@ export function CampusWorkspace({
       )
   );
   const [selectedBuildingId, setSelectedBuildingId] = useState("bld-turing");
-  const [selectedDate, setSelectedDate] = useState(() => formatLocalDate(new Date()));
+  const timezone = process.env.NEXT_PUBLIC_DEFAULT_TIMEZONE || "Asia/Kolkata";
+  const [selectedDate, setSelectedDate] = useState(() => utcToLocalParts(new Date(), timezone).date);
   const [startTime, setStartTime] = useState(() => {
-    const now = new Date();
-    if (now.getUTCHours() >= 21) {
-      return "09:00";
-    }
-    const currentUtcHour = now.getUTCHours();
-    const targetHour = Math.min(20, Math.max(8, currentUtcHour));
+    const hour = Number(utcToLocalParts(new Date(), timezone).time.slice(0, 2));
+    const targetHour = Math.min(19, Math.max(8, hour));
     return `${String(targetHour).padStart(2, "0")}:00`;
   });
-  const [durationMinutes, setDurationMinutes] = useState(120);
+  const [durationMinutes, setDurationMinutes] = useState(startTime === "19:00" ? 60 : 120);
   const [viewMode, setViewMode] = useState("3d"); // "3d" | "2d"
   const [selectedFloor, setSelectedFloor] = useState("ALL");
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [availabilityMap, setAvailabilityMap] = useState({});
+  const availabilityRequest = useRef(0);
+  const [verifiedInterval, setVerifiedInterval] = useState(null);
 
   // Compute requested ISO timestamps
   const queryInterval = useMemo(() => {
     try {
-      const [y, m, d] = selectedDate.split("-").map(Number);
-      const [hours, minutes] = startTime.split(":").map(Number);
-      const start = new Date(Date.UTC(y, m - 1, d, hours, minutes, 0, 0));
+      const start = localToUtc(selectedDate, startTime, timezone);
       const end = new Date(start.getTime() + durationMinutes * 60000);
-      const endHours = String(end.getUTCHours()).padStart(2, "0");
-      const endMinutes = String(end.getUTCMinutes()).padStart(2, "0");
       return {
         startAt: start.toISOString(),
         endAt: end.toISOString(),
-        startLocalStr: `${selectedDate} ${startTime} UTC`,
-        endLocalStr: `${endHours}:${endMinutes} UTC`,
+        endTime: utcToLocalParts(end, timezone).time,
         isValid: start.getTime() < end.getTime(),
       };
     } catch {
       return { isValid: false };
     }
-  }, [selectedDate, startTime, durationMinutes]);
+  }, [selectedDate, startTime, durationMinutes, timezone]);
 
   // Fetch building availability in parallel for all verified campus buildings
   const fetchAvailability = useCallback(async () => {
     if (!queryInterval.isValid) return;
 
+    const request = ++availabilityRequest.current;
+    const cacheKey = `${user?._id || user?.id || "anonymous"}:${queryInterval.startAt}:${queryInterval.endAt}`;
+    const cached = availabilityCache.get(cacheKey);
+    if (cached && Date.now() - cached.time < 30000) {
+      setAvailabilityMap(cached.map);
+      onMetricsUpdate?.(cached.metrics);
+    } else {
+      setAvailabilityMap({});
+    }
+
     setLoading(true);
+    onLoadingChange?.(true);
     setError(null);
 
     try {
       const results = await Promise.allSettled(
-        VERIFIED_CAMPUS_BUILDINGS.map((b) =>
-          api.bookings.getBuildingAvailability({
+        VERIFIED_CAMPUS_BUILDINGS.map(async (b) => {
+          const result = await api.bookings.getBuildingAvailability({
             building: b.name,
             startAt: queryInterval.startAt,
             endAt: queryInterval.endAt,
-          })
-        )
+          });
+          const data = result?.data || result;
+          if (request === availabilityRequest.current && data?.summary) {
+            setAvailabilityMap(prev => ({ ...prev, [b.name]: data }));
+          }
+          return result;
+        })
       );
+
+      if (request !== availabilityRequest.current) return;
+      if (results.some(result => result.status === "rejected" && result.reason?.status !== 404)) {
+        setError("Some building availability could not be refreshed.");
+      }
 
       const nextMap = {};
       let totalAvailable = 0;
@@ -181,20 +185,27 @@ export function CampusWorkspace({
       });
 
       setAvailabilityMap(nextMap);
+      setVerifiedInterval(queryInterval);
 
-      onMetricsUpdate?.({
+      const metrics = {
         available: totalAvailable,
         occupied: totalOccupied,
         maintenance: totalMaintenance,
         unknown: totalUnknown,
         total: totalFacilitiesCount,
-      });
+      };
+      availabilityCache.clear();
+      availabilityCache.set(cacheKey, { time: Date.now(), map: nextMap, metrics });
+      onMetricsUpdate?.(metrics);
     } catch (err) {
-      setError(err?.message || "Failed to load building availability data");
+      if (request === availabilityRequest.current) setError(err?.message || "Failed to load building availability data");
     } finally {
-      setLoading(false);
+      if (request === availabilityRequest.current) {
+        setLoading(false);
+        onLoadingChange?.(false);
+      }
     }
-  }, [queryInterval, onMetricsUpdate]);
+  }, [queryInterval, onMetricsUpdate, onLoadingChange, user?._id, user?.id]);
 
   useEffect(() => {
     let ignore = false;
@@ -206,8 +217,10 @@ export function CampusWorkspace({
     return () => {
       ignore = true;
       clearTimeout(timer);
+      availabilityRequest.current = availabilityRequest.current + 1;
+      onLoadingChange?.(false);
     };
-  }, [fetchAvailability, refreshKey]);
+  }, [fetchAvailability, refreshKey, onLoadingChange]);
 
   const activeBuilding = useMemo(() => {
     if (!selectedBuildingId) return null;
@@ -277,6 +290,7 @@ export function CampusWorkspace({
             counts: {
               ...avail.summary?.counts,
               available: availCount,
+              unknown: visibleRes.filter((r) => !r.availability?.visualStatus || r.availability.visualStatus === "unknown").length,
             },
             total: visibleRes.length,
             displayBadge: `${availCount} Available`,
@@ -287,151 +301,23 @@ export function CampusWorkspace({
     return adjusted;
   }, [availabilityMap, isStudent]);
 
-  const renderControlsToolbar = () => (
-    <div className="flex flex-wrap items-center gap-2">
-      {/* Date Picker */}
-      <div className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg bg-[var(--dash-card)] border border-[var(--dash-border)] text-xs text-[var(--dash-text)]">
-        <Calendar className="h-3.5 w-3.5 text-[var(--dash-text-secondary)] shrink-0" />
-        <input
-          type="date"
-          aria-label="Reservation Date"
-          value={selectedDate}
-          onChange={(e) => setSelectedDate(e.target.value)}
-          className={`bg-transparent text-[var(--dash-text)] text-xs font-mono outline-none cursor-pointer ${
-            isDark ? "[color-scheme:dark]" : "[color-scheme:light]"
-          }`}
-        />
-      </div>
-
-      {/* Time Picker */}
-      <div className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg bg-[var(--dash-card)] border border-[var(--dash-border)] text-xs text-[var(--dash-text)]">
-        <Clock className="h-3.5 w-3.5 text-[var(--dash-text-secondary)] shrink-0" />
-        <input
-          type="time"
-          aria-label="Start Time"
-          value={startTime}
-          onChange={(e) => setStartTime(e.target.value)}
-          className={`bg-transparent text-[var(--dash-text)] text-xs font-mono outline-none cursor-pointer ${
-            isDark ? "[color-scheme:dark]" : "[color-scheme:light]"
-          }`}
-        />
-      </div>
-
-      {/* Duration Dropdown */}
-      <div className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg bg-[var(--dash-card)] border border-[var(--dash-border)] text-xs text-[var(--dash-text-secondary)]">
-        <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--dash-text-meta)] shrink-0" />
-        <select
-          aria-label="Booking Duration"
-          value={durationMinutes}
-          onChange={(e) => setDurationMinutes(Number(e.target.value))}
-          className="bg-transparent text-[var(--dash-text)] outline-none cursor-pointer text-xs font-medium"
-        >
-          <option value={30} className="bg-[var(--dash-card)] text-[var(--dash-text)]">30m</option>
-          <option value={60} className="bg-[var(--dash-card)] text-[var(--dash-text)]">1 hour</option>
-          <option value={120} className="bg-[var(--dash-card)] text-[var(--dash-text)]">2 hours</option>
-          <option value={180} className="bg-[var(--dash-card)] text-[var(--dash-text)]">3 hours</option>
-          <option value={240} className="bg-[var(--dash-card)] text-[var(--dash-text)]">4 hours</option>
-        </select>
-      </div>
-
-      {/* Compact Refresh */}
-      <button
-        type="button"
-        onClick={fetchAvailability}
-        disabled={loading}
-        aria-label="Refresh availability data"
-        title="Recalculate availability"
-        className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--dash-card)] hover:bg-[var(--dash-card-hover)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] border border-[var(--dash-border)] transition-colors disabled:opacity-50 cursor-pointer"
-      >
-        <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-      </button>
-
-      {/* View Mode Switcher */}
-      <div className="h-8 flex items-center bg-[var(--dash-card)] p-0.5 rounded-lg border border-[var(--dash-border)]">
-        <button
-          type="button"
-          onClick={() => setViewMode("3d")}
-          className={`h-full flex items-center gap-1.5 px-2.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
-            viewMode === "3d"
-              ? "bg-[var(--dash-btn-bg)] text-[var(--dash-btn-text)] font-semibold shadow-sm"
-              : "text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
-          }`}
-        >
-          <Compass className="h-3.5 w-3.5" />
-          <span>3D Twin</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewMode("2d")}
-          className={`h-full flex items-center gap-1.5 px-2.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
-            viewMode === "2d"
-              ? "bg-[var(--dash-btn-bg)] text-[var(--dash-btn-text)] font-semibold shadow-sm"
-              : "text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
-          }`}
-        >
-          <TableProperties className="h-3.5 w-3.5" />
-          <span>2D Grid</span>
-        </button>
-      </div>
-    </div>
-  );
+  const confirmed = !error && verifiedInterval === queryInterval &&
+    Object.values(sceneAvailabilityMap).some(building => building.summary?.counts?.available > 0);
 
   return (
     <div className={`flex flex-col gap-5 ${className}`}>
-      {/* ─── UNIFIED INTERACTIVE 3D CAMPUS TWIN CARD ─── */}
-      <div className="dash-card rounded-2xl overflow-hidden">
-        {/* Single Merged Header Row */}
-        <div className="px-5 py-3.5 border-b border-[var(--dash-chrome-border)] bg-[var(--dash-chrome)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors duration-200">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] text-[var(--dash-text)] shrink-0">
-              <Compass className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold tracking-tight text-[var(--dash-text)]">
-                  Interactive Campus Digital Twin
-                </h2>
-                {standalone && (
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] text-[10px] font-mono uppercase tracking-wider text-[var(--dash-text-secondary)]">
-                    Full View
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-[var(--dash-text-meta)] mt-0.5">
-                Click any building model or tab below to inspect live availability and reserve slots.
-              </p>
-            </div>
-          </div>
-
-          {headerAction && (
-            <div className="flex items-center gap-2.5 self-start sm:self-auto">
-              {headerAction}
-            </div>
-          )}
-        </div>
-
-        {/* Dedicated Non-Overlapping Controls & Evaluation Window Bar */}
-        <div className="px-5 py-2.5 border-b border-[var(--dash-chrome-border)] bg-[var(--dash-card-subtle)] flex flex-wrap items-center justify-between gap-3 transition-colors duration-200">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex h-8 items-center px-2.5 rounded-lg bg-[var(--dash-card)] border border-[var(--dash-border)] text-[11px] font-medium text-[var(--dash-text-secondary)] tracking-wide">
-              North Campus &bull; Central Campus
-            </span>
-            <div className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg bg-[var(--dash-card)] border border-[var(--dash-border)] text-[11px] text-[var(--dash-text-secondary)]">
-              <span className="text-[var(--dash-text-meta)]">Window:</span>
-              <span className="font-mono font-medium text-[var(--dash-text)]">
-                {queryInterval.startLocalStr} – {queryInterval.endLocalStr}
-              </span>
-            </div>
-            {loading && (
-              <span className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg bg-[var(--dash-card)] border border-[var(--dash-border)] text-[11px] font-medium text-[var(--dash-text)]">
-                <RefreshCw className="h-3 w-3 animate-spin" />
-                <span>Syncing availability...</span>
-              </span>
-            )}
-          </div>
-
-          {renderControlsToolbar()}
-        </div>
+      <div className="dash-card rounded-xl overflow-hidden">
+        <TwinToolbar
+          headerAction={headerAction} date={selectedDate} start={startTime} minutes={durationMinutes}
+          interval={queryInterval} timezone={timezone} confirmed={confirmed} loading={loading}
+          view={viewMode} onView={setViewMode} onDate={setSelectedDate} onDuration={setDurationMinutes}
+          onRefresh={fetchAvailability}
+          onStart={value => {
+            setStartTime(value);
+            const remainingMinutes = (20 - Number(value.slice(0, 2))) * 60;
+            setDurationMinutes(current => Math.min(current, remainingMinutes));
+          }}
+        />
 
         {error && (
           <div className="mx-5 mt-4 flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300 text-xs">

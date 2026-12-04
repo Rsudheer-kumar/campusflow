@@ -59,6 +59,17 @@ export function validateCreateBookingBody(data) {
     errors.push({ field: 'timezone', message: `Invalid IANA timezone identifier: "${record.timezone}"` });
   }
 
+  if (typeof record.timezone === 'string' && isValidIanaTimezone(record.timezone)) {
+    const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: record.timezone, minute: '2-digit', second: '2-digit' });
+    for (const [field, value] of [['startAt', startAtDate], ['endAt', endAtDate]]) {
+      if (!value || isNaN(value.getTime())) continue;
+      const parts = formatter.formatToParts(value);
+      if (parts.find((part) => part.type === 'minute')?.value !== '00' || value.getUTCSeconds() !== 0 || value.getUTCMilliseconds() !== 0) {
+        errors.push({ field, message: 'Reservations must start and end on a whole hour' });
+      }
+    }
+  }
+
   // title
   if (!record.title || typeof record.title !== 'string') {
     errors.push({ field: 'title', message: 'title is required' });
@@ -67,9 +78,9 @@ export function validateCreateBookingBody(data) {
   }
 
   // description
-  if (record.description !== undefined && typeof record.description !== 'string') {
-    errors.push({ field: 'description', message: 'description must be a string' });
-  } else if (typeof record.description === 'string' && record.description.length > 1000) {
+  if (typeof record.description !== 'string' || !record.description.trim()) {
+    errors.push({ field: 'description', message: 'Purpose / Notes is required' });
+  } else if (record.description.length > 1000) {
     errors.push({ field: 'description', message: 'description cannot exceed 1000 characters' });
   }
 
