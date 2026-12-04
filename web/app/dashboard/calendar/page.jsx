@@ -101,6 +101,15 @@ function CalendarView() {
   const [selectedBlock, setSelectedBlock] = useState("ALL");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [holidays, setHolidays] = useState([]);
+  const [holidayRevision, setHolidayRevision] = useState(0);
+  useEffect(() => {
+    let active = true;
+    // The sidebar can browse a different month or year from the main schedule.
+    api.holidays.list().then((records) => {
+      if (active && Array.isArray(records)) setHolidays(records);
+    }).catch((err) => console.error("Failed to load calendar holidays", err));
+    return () => { active = false; };
+  }, [holidayRevision]);
   const [holidaysOpen, setHolidaysOpen] = useState(false);
   const [noticeHoliday, setNoticeHoliday] = useState(null);
   const [isDeclareHolidayOpen, setIsDeclareHolidayOpen] = useState(false);
@@ -317,7 +326,6 @@ function CalendarView() {
         const cached = scheduleCacheRef.current.get(cacheKey);
         setTimetables(cached.timetables || []);
         setBookings(cached.bookings || []);
-        setHolidays(cached.holidays);
         setIsLoading(false);
         setIsRefreshing(true);
       } else {
@@ -325,8 +333,7 @@ function CalendarView() {
       }
 
       try {
-        const selectedYear = selectedDate.getUTCFullYear();
-        const [ttRes, bkRes, holRes] = await Promise.all([
+        const [ttRes, bkRes] = await Promise.all([
           api.timetables.list({
             resourceId: selectedResourceId,
             startAt,
@@ -338,11 +345,6 @@ function CalendarView() {
             endAt,
             limit: 100,
           }),
-          api.holidays
-            .list({
-              year: selectedYear,
-            })
-            .catch(() => []),
         ]);
 
         if (request !== scheduleRequest.current) return;
@@ -350,16 +352,13 @@ function CalendarView() {
         const newBookings = (bkRes.bookings || []).filter(
           (b) => b.status === "CONFIRMED" || b.status === "PENDING" || b.status === "CHECKED_IN"
         );
-        const newHolidays = Array.isArray(holRes) ? holRes : [];
 
         setTimetables(newTimetables);
         setBookings(newBookings);
-        setHolidays(newHolidays);
 
         scheduleCacheRef.current.set(cacheKey, {
           timetables: newTimetables,
           bookings: newBookings,
-          holidays: newHolidays,
         });
       } catch (err) {
         if (request !== scheduleRequest.current) return;
@@ -372,7 +371,7 @@ function CalendarView() {
         }
       }
     },
-    [selectedResourceId, visibleRange, viewMode, selectedDate]
+    [selectedResourceId, visibleRange, viewMode]
   );
 
   useEffect(() => {
@@ -507,12 +506,23 @@ function CalendarView() {
   const todayStr = now.toISOString().slice(0, 10);
   const selectedDateStr = selectedDate.toISOString().slice(0, 10);
 
-  // Helper to test if a given dayDateStr is a holiday
+  const roomHolidays = holidays.filter((h) => {
+    if (h.scope === "SPECIFIC_RESOURCES") {
+      return h.affectedResources?.some((id) => (id?._id ?? id) === activeResource?._id);
+    }
+    if (h.scope === "SPECIFIC_BLOCKS") {
+      const block = activeResource?.block || activeResource?.location?.building;
+      return block && h.affectedBlocks?.some((name) => name.toUpperCase() === block.toUpperCase());
+    }
+    return true;
+  });
+  const year = selectedDate.getUTCFullYear().toString();
+  const yearHolidays = roomHolidays.filter((h) =>
+    (h.startDate || h.date || h.startAt)?.slice(0, 4) <= year &&
+    (h.endDate || h.endAt || h.date)?.slice(0, 4) >= year
+  );
   const getHolidayForDate = (dateStr) => {
-    const recurringHoliday = isRecurringCampusHoliday(dateStr);
-    if (recurringHoliday) return recurringHoliday;
-
-    const matched = holidays.find((h) => {
+    const matches = roomHolidays.filter((h) => {
       if (h.date === dateStr) return true;
       if (h.startDate && h.endDate && dateStr >= h.startDate && dateStr <= h.endDate) return true;
       if (h.startAt && h.endAt) {
@@ -523,6 +533,7 @@ function CalendarView() {
       return false;
     });
 
+    const matched = matches.find((h) => h.source === "ADMIN_DECLARED") || matches[0];
     if (matched) return matched;
 
     // Default institutional winter recess fallback
@@ -539,7 +550,8 @@ function CalendarView() {
         scope: "CAMPUS_WIDE",
       };
     }
-    return null;
+    const recurring = isRecurringCampusHoliday(dateStr);
+    return recurring && { ...recurring, recurring: true };
   };
 
   // Helper to compute daily availability breakdown for any day
@@ -740,14 +752,14 @@ function CalendarView() {
               Today
             </Button>
 
-            {holidays.length > 0 && (
+            {yearHolidays.length > 0 && (
               <button
                 type="button"
                 onClick={() => setHolidaysOpen((prev) => !prev)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
                 title="View Campus Holidays"
               >
-                <span>Holidays ({holidays.length})</span>
+                <span>Holidays ({yearHolidays.length})</span>
                 <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", holidaysOpen && "rotate-180")} />
               </button>
             )}
@@ -756,6 +768,7 @@ function CalendarView() {
               type="button"
               onClick={() => {
                 scheduleCacheRef.current.clear();
+                setHolidayRevision((r) => r + 1);
                 setIsRefreshing(true);
                 loadScheduleData(true);
               }}
@@ -769,9 +782,9 @@ function CalendarView() {
         </div>
 
         {/* Collapsible Holiday List (when toggled) */}
-        {holidaysOpen && holidays.length > 0 && (
+        {holidaysOpen && yearHolidays.length > 0 && (
           <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs max-h-52 overflow-y-auto divide-y divide-border/40 text-xs">
-            {holidays.map((h) => (
+            {yearHolidays.map((h) => (
               <div key={h.date + h.name} className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-foreground">{h.name}</span>
@@ -787,7 +800,7 @@ function CalendarView() {
 
         {calendarExpanded && target && createPortal(
           <aside aria-label="Calendar tools" className="py-2">
-            <MiniMonth key={selectedDateStr} date={selectedDate} today={todayStr} onSelect={(day) => {
+            <MiniMonth key={selectedDateStr} date={selectedDate} today={todayStr} getHoliday={getHolidayForDate} onSelect={(day) => {
               setSelectedDate(day);
               setViewMode("day");
               closeMobile();
@@ -1645,6 +1658,7 @@ function CalendarView() {
           onClose={() => setIsDeclareHolidayOpen(false)}
           onSuccess={() => {
             scheduleCacheRef.current.clear();
+            setHolidayRevision((r) => r + 1);
             loadScheduleData(true);
           }}
         />

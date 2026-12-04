@@ -4,7 +4,14 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-export function MiniMonth({ date, today, onSelect }) {
+const dayColors = {
+  Saturday: "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
+  Sunday: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200",
+  Holiday: "bg-amber-200 text-amber-950 dark:bg-amber-900 dark:text-amber-100",
+  "Admin holiday": "bg-violet-200 text-violet-950 dark:bg-violet-900 dark:text-violet-100",
+};
+
+export function MiniMonth({ date, today, getHoliday, onSelect }) {
   const [month, setMonth] = useState(() => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)));
   const year = month.getUTCFullYear();
   const index = month.getUTCMonth();
@@ -24,17 +31,34 @@ export function MiniMonth({ date, today, onSelect }) {
           const day = new Date(Date.UTC(year, index, i - offset + 1));
           const iso = day.toISOString().slice(0, 10);
           const selected = iso === date.toISOString().slice(0, 10);
+          const holiday = getHoliday(iso);
+          const weekend = ["Sunday", null, null, null, null, null, "Saturday"][day.getUTCDay()];
+          let category = weekend;
+          if (holiday && !holiday.recurring) {
+            category = holiday.source === "ADMIN_DECLARED" ? "Admin holiday" : "Holiday";
+          }
+          const description = holiday ? [category, holiday.name].join(" · ") : category;
           return (
             <button type="button" key={iso} aria-label={day.toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" })}
+              title={description || undefined} aria-description={description || undefined}
               aria-pressed={selected} aria-current={iso === today ? "date" : undefined} onClick={() => onSelect(day)}
-              className={cn("mx-auto grid size-7 place-items-center rounded-full text-xs hover:bg-surface-2",
-                i % 7 >= 5 && "bg-surface-2/60", day.getUTCMonth() !== index && "text-muted",
-                iso === today && "ring-1 ring-blue-500", selected && "bg-blue-600 font-bold text-white hover:bg-blue-700")}>
+              className={cn("mx-auto grid size-7 place-items-center rounded-full text-xs hover:underline focus-visible:outline-2 focus-visible:outline-offset-2",
+                dayColors[category], day.getUTCMonth() !== index && "opacity-65",
+                iso === today && "underline decoration-blue-500 underline-offset-2",
+                selected && "font-bold ring-2 ring-blue-600 dark:ring-blue-400")}>
               {day.getUTCDate()}
             </button>
           );
         })}
       </div>
+      <ul aria-label="Date colors" className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1.5 border-t border-border pt-2 text-[10px]">
+        {Object.entries(dayColors).map(([label, color]) => (
+          <li key={label} className="flex items-center gap-1.5">
+            <span aria-hidden="true" className={cn("size-2.5 rounded-full border border-current/30", color)} />
+            {label}
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }
