@@ -30,6 +30,7 @@ import { BookingModal } from "@/components/calendar/booking-modal";
 import { TimetableDetailModal } from "@/components/calendar/timetable-detail-modal";
 import { BookingDetailModal } from "@/components/calendar/booking-detail-modal";
 import { CheckInModal } from "@/components/bookings/check-in-modal";
+import { DoorPlaqueModal } from "@/components/bookings/door-plaque-modal";
 import { HolidayNoticeModal } from "@/components/calendar/holiday-notice-modal";
 import { DeclareHolidayModal } from "@/components/calendar/declare-holiday-modal";
 import { api } from "@/lib/api";
@@ -51,9 +52,13 @@ const calendarLegend = [
   ["Other Booking", "bg-violet-400"],
 ];
 
+function ownsBooking(booking, user) {
+  const owner = booking?.user?._id ?? booking?.user?.id ?? booking?.user;
+  return Boolean(owner && owner === (user?._id ?? user?.id));
+}
+
 function bookingColor(booking, user) {
-  const owner = booking.user?._id ?? booking.user;
-  return owner && owner === (user?._id ?? user?.id)
+  return ownsBooking(booking, user)
     ? "bg-blue-600 border-blue-700 text-white"
     : "bg-violet-500/15 border-violet-400/50 text-violet-950 dark:text-violet-100";
 }
@@ -145,8 +150,10 @@ function CalendarView() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalSlot, setModalSlot] = useState(null);
   const [selectedTimetable, setSelectedTimetable] = useState(null);
-  const [selectedBooking, setSelectedBooking] = useState(null);
+  const [selectedBookingId, setSelectedBookingId] = useState(null);
+  const selectedBooking = bookings.find((booking) => booking._id === selectedBookingId);
   const [checkInModalBooking, setCheckInModalBooking] = useState(null);
+  const [plaqueBooking, setPlaqueBooking] = useState(null);
   const [maintenanceNoticeFacility, setMaintenanceNoticeFacility] = useState(null);
 
   // Fast In-Memory Client Cache Ref
@@ -397,6 +404,17 @@ function CalendarView() {
     if (!selectedResourceId) return;
     loadScheduleData();
   }, [selectedResourceId, visibleRange, loadScheduleData]);
+
+  useEffect(() => {
+    if (selectedBooking?.status !== "PENDING" || !ownsBooking(selectedBooking, user)) return;
+    const refresh = () => { if (!document.hidden) loadScheduleData(); };
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [selectedBooking, user, loadScheduleData]);
 
   // Date Navigation Handlers
   const handlePrev = () => {
@@ -1252,7 +1270,7 @@ function CalendarView() {
                                     if (matchingTt) {
                                       setSelectedTimetable(matchingTt);
                                     } else if (matchingBk) {
-                                      setSelectedBooking(matchingBk);
+                                      setSelectedBookingId(matchingBk._id);
                                     } else if (isMaintenanceFacility) {
                                       setMaintenanceNoticeFacility(activeResource);
                                     } else if (matchingHoliday) {
@@ -1327,7 +1345,7 @@ function CalendarView() {
                                       title={`Reservation: ${matchingBk.title} (Click for details)`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        setSelectedBooking(matchingBk);
+                                        setSelectedBookingId(matchingBk._id);
                                       }}
                                     >
                                       <div className="flex items-center justify-between gap-1">
@@ -1460,7 +1478,7 @@ function CalendarView() {
                             } else if (matchingTt) {
                               setSelectedTimetable(matchingTt);
                             } else if (matchingBk) {
-                              setSelectedBooking(matchingBk);
+                              setSelectedBookingId(matchingBk._id);
                             } else if (isMaintenanceFacility) {
                               setMaintenanceNoticeFacility(activeResource);
                             }
@@ -1563,7 +1581,7 @@ function CalendarView() {
                                 variant="secondary"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setSelectedBooking(matchingBk);
+                                  setSelectedBookingId(matchingBk._id);
                                 }}
                                 className="text-xs text-emerald-400"
                               >
@@ -1612,20 +1630,28 @@ function CalendarView() {
         {/* User Reservation Detail Modal */}
         <BookingDetailModal
           open={!!selectedBooking}
-          onClose={() => setSelectedBooking(null)}
+          onClose={() => setSelectedBookingId(null)}
           booking={selectedBooking}
-          onCheckIn={(bk) => {
-            setSelectedBooking(null);
-            setCheckInModalBooking(bk);
-          }}
+          resource={activeResource}
+          canManageBooking={ownsBooking(selectedBooking, user)}
+          onOpenCheckIn={setCheckInModalBooking}
+          onOpenPlaque={setPlaqueBooking}
+        />
+
+        <DoorPlaqueModal
+          open={!!plaqueBooking}
+          resource={plaqueBooking?.resource}
+          onClose={() => setPlaqueBooking(null)}
+          onLaunchCameraScan={() => setCheckInModalBooking(plaqueBooking)}
         />
 
         {/* Check-In Modal with camera scanner */}
         <CheckInModal
+          key={checkInModalBooking?._id || "closed"}
           open={!!checkInModalBooking}
           onClose={() => setCheckInModalBooking(null)}
           booking={checkInModalBooking}
-          onSuccess={loadScheduleData}
+          onSuccess={handleBookingSuccess}
         />
 
         {/* Maintenance Advisory Notice Modal */}

@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Building2, Calendar, Clock, User, ShieldAlert, ShieldCheck, Timer, AlertCircle, QrCode, LogOut, } from "lucide-react";
+import { Building2, Calendar, Clock, User, ShieldAlert, ShieldCheck, Timer, AlertCircle, QrCode, LogOut, DoorClosed } from "lucide-react";
 function formatDuration(diffMs) {
     if (diffMs <= 0)
         return "00:00:00";
@@ -41,7 +41,7 @@ function calculateBookingTimeState(startAt, endAt) {
         };
     }
 }
-export function BookingDetailModal({ open, onClose, booking, resource, onOpenCheckIn, }) {
+export function BookingDetailModal({ open, onClose, booking, resource, canManageBooking, onOpenCheckIn, onOpenPlaque }) {
     const [countdownInfo, setCountdownInfo] = useState({
         timeState: "UPCOMING",
         countdownText: "Loading...",
@@ -80,6 +80,11 @@ export function BookingDetailModal({ open, onClose, booking, resource, onOpenChe
     const requesterDept = userObj?.department || "";
     const startDate = new Date(booking.startAt);
     const endDate = new Date(booking.endAt);
+    const canAccessRoom = canManageBooking && endDate.getTime() > Date.now();
+    const openRoomAction = (action) => {
+        onClose();
+        action({ ...booking, resource: resObj ?? booking.resource });
+    };
     const formattedDate = new Intl.DateTimeFormat("en-US", {
         weekday: "long",
         year: "numeric",
@@ -309,18 +314,13 @@ export function BookingDetailModal({ open, onClose, booking, resource, onOpenChe
           </div>)}
 
         {/* Footer */}
-        <div className="flex items-center justify-between pt-2">
-          <div>
-            {onOpenCheckIn && booking.status === "CONFIRMED" && (<Button variant="primary" size="sm" icon={<QrCode className="h-4 w-4"/>} onClick={() => {
-                onClose();
-                onOpenCheckIn(booking);
-            }}>
-                Check In (QR)
-              </Button>)}
-            {onOpenCheckIn && booking.status === "CHECKED_IN" && (<Button variant="secondary" size="sm" icon={<LogOut className="h-4 w-4"/>} onClick={() => {
-                onClose();
-                onOpenCheckIn(booking);
-            }}>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div className="flex flex-wrap gap-2">
+            {canAccessRoom && booking.status === "CONFIRMED" && (<>
+              <Button variant="primary" size="sm" icon={<QrCode className="h-4 w-4"/>} onClick={() => openRoomAction(onOpenCheckIn)}>Check In</Button>
+              {resObj && <Button variant="outline" size="sm" icon={<DoorClosed className="h-4 w-4"/>} onClick={() => openRoomAction(onOpenPlaque)}>Door Plaque</Button>}
+            </>)}
+            {canAccessRoom && booking.status === "CHECKED_IN" && (<Button variant="secondary" size="sm" icon={<LogOut className="h-4 w-4"/>} onClick={() => openRoomAction(onOpenCheckIn)}>
                 Check Out Early
               </Button>)}
           </div>

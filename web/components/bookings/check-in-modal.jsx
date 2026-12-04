@@ -157,27 +157,23 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
 
   // Code processor for camera scans
   const handleDetectedCode = useCallback((code) => {
-    playBeep();
     const clean = String(code).trim();
-    let matchedCode = resourceCode;
-
-    if (clean.includes("CAMPUSFLOW-DOOR:")) {
-      const parts = clean.split(":");
-      matchedCode = parts[1] || resourceCode;
-    } else if (clean.includes(resourceCode)) {
-      matchedCode = resourceCode;
-    } else if (clean.length > 0) {
-      matchedCode = resourceCode;
+    const expectedPlaque = `CAMPUSFLOW-DOOR:${resourceCode}:${resObj?._id || ""}`;
+    if (clean !== expectedPlaque && clean !== resourceCode) {
+      stopCamera();
+      setScannedFeedback(null);
+      setCameraError(`Scan the door plaque for ${resourceCode}.`);
+      return;
     }
-
-    setScannedResourceId(matchedCode);
+    playBeep();
+    setScannedResourceId(resourceCode);
     setScannedFeedback({
-      code: matchedCode,
+      code: resourceCode,
       raw: clean,
       time: new Date().toLocaleTimeString(),
     });
     stopCamera();
-  }, [resourceCode, stopCamera]);
+  }, [resourceCode, resObj?._id, stopCamera]);
 
   const startCamera = useCallback(async () => {
     setCameraError(null);
@@ -601,7 +597,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
                       </div>
                       <div className="absolute bottom-2 left-0 right-0 text-center">
                         <span className="px-2.5 py-1 rounded-full bg-black/75 text-[10px] text-white font-mono shadow">
-                          Point camera at any QR code
+                          Point camera at this room’s door plaque
                         </span>
                       </div>
                     </div>
