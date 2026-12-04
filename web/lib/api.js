@@ -706,7 +706,7 @@ export const api = {
             if (params.date) searchParams.set("date", params.date);
             if (params.category) searchParams.set("category", params.category);
             const query = searchParams.toString();
-            return request(`/holidays${query ? `?${query}` : ""}`);
+            return request(`/holidays${query ? `?${query}` : ""}`, { cache: "no-store", skipAuth: true });
         },
         declare: async (payload) => {
             return request("/holidays/declare", {

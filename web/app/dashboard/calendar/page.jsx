@@ -104,11 +104,30 @@ function CalendarView() {
   const [holidayRevision, setHolidayRevision] = useState(0);
   useEffect(() => {
     let active = true;
+    let loading = false;
     // The sidebar can browse a different month or year from the main schedule.
-    api.holidays.list().then((records) => {
-      if (active && Array.isArray(records)) setHolidays(records);
-    }).catch((err) => console.error("Failed to load calendar holidays", err));
-    return () => { active = false; };
+    async function refreshHolidays() {
+      if (loading || document.hidden) return;
+      loading = true;
+      try {
+        const records = await api.holidays.list();
+        if (active && Array.isArray(records)) setHolidays(records);
+      } catch (err) {
+        console.error("Failed to load calendar holidays", err);
+      } finally {
+        loading = false;
+      }
+    }
+    refreshHolidays();
+    const timer = window.setInterval(refreshHolidays, 60_000);
+    document.addEventListener("visibilitychange", refreshHolidays);
+    window.addEventListener("focus", refreshHolidays);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshHolidays);
+      window.removeEventListener("focus", refreshHolidays);
+    };
   }, [holidayRevision]);
   const [holidaysOpen, setHolidaysOpen] = useState(false);
   const [noticeHoliday, setNoticeHoliday] = useState(null);
@@ -521,8 +540,8 @@ function CalendarView() {
     (h.startDate || h.date || h.startAt)?.slice(0, 4) <= year &&
     (h.endDate || h.endAt || h.date)?.slice(0, 4) >= year
   );
-  const getHolidayForDate = (dateStr) => {
-    const matches = roomHolidays.filter((h) => {
+  const getHolidayForDate = (dateStr, records = roomHolidays) => {
+    const matches = records.filter((h) => {
       if (h.date === dateStr) return true;
       if (h.startDate && h.endDate && dateStr >= h.startDate && dateStr <= h.endDate) return true;
       if (h.startAt && h.endAt) {
@@ -800,7 +819,7 @@ function CalendarView() {
 
         {calendarExpanded && target && createPortal(
           <aside aria-label="Calendar tools" className="py-2">
-            <MiniMonth key={selectedDateStr} date={selectedDate} today={todayStr} getHoliday={getHolidayForDate} onSelect={(day) => {
+            <MiniMonth key={selectedDateStr} date={selectedDate} today={todayStr} getHoliday={(day) => getHolidayForDate(day, holidays)} onSelect={(day) => {
               setSelectedDate(day);
               setViewMode("day");
               closeMobile();

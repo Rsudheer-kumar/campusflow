@@ -37,7 +37,9 @@ export function MiniMonth({ date, today, getHoliday, onSelect }) {
           if (holiday && !holiday.recurring) {
             category = holiday.source === "ADMIN_DECLARED" ? "Admin holiday" : "Holiday";
           }
-          const description = holiday ? [category, holiday.name].join(" · ") : category;
+          const scope = holiday?.scope === "SPECIFIC_BLOCKS" ? "Selected blocks only"
+            : holiday?.scope === "SPECIFIC_RESOURCES" ? "Selected rooms only" : null;
+          const description = [category, holiday?.name, scope].filter(Boolean).join(" · ");
           return (
             <button type="button" key={iso} aria-label={day.toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" })}
               title={description || undefined} aria-description={description || undefined}
