@@ -31,6 +31,7 @@ import { TimetableDetailModal } from "@/components/calendar/timetable-detail-mod
 import { BookingDetailModal } from "@/components/calendar/booking-detail-modal";
 import { CheckInModal } from "@/components/bookings/check-in-modal";
 import { DoorPlaqueModal } from "@/components/bookings/door-plaque-modal";
+import { bookingStatusAt, useBookingClock } from "@/lib/booking-time";
 import { HolidayNoticeModal } from "@/components/calendar/holiday-notice-modal";
 import { DeclareHolidayModal } from "@/components/calendar/declare-holiday-modal";
 import { api } from "@/lib/api";
@@ -92,7 +93,6 @@ function CalendarView() {
     }
     return new Date("2026-11-14T00:00:00.000Z");
   });
-  const [nowMs, setNowMs] = useState(() => new Date("2026-11-14T00:00:00.000Z").getTime());
 
   // View Mode: "week" | "month" | "day" (defaults to Week view matching the 7-day schedule layout)
   const [viewMode, setViewMode] = useState(() => {
@@ -141,6 +141,7 @@ function CalendarView() {
   // Data state
   const [timetables, setTimetables] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const nowMs = useBookingClock(bookings);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingResources, setIsLoadingResources] = useState(true);
   const [resourceError, setResourceError] = useState(null);
@@ -199,7 +200,6 @@ function CalendarView() {
     const qStart = searchParams.get("date") || searchParams.get("startAt");
     const parsedDate = qStart ? new Date(qStart) : new Date();
     setSelectedDate(!isNaN(parsedDate.getTime()) ? parsedDate : new Date());
-    setNowMs(Date.now());
     const queryStartAt = searchParams.get("startAt");
     const queryEndAt = searchParams.get("endAt");
     let initialSlot = null;
@@ -376,7 +376,8 @@ function CalendarView() {
         if (request !== scheduleRequest.current) return;
         const newTimetables = ttRes.entries || [];
         const newBookings = (bkRes.bookings || []).filter(
-          (b) => b.status === "CONFIRMED" || b.status === "PENDING" || b.status === "CHECKED_IN"
+          (b) => ["CONFIRMED", "PENDING", "CHECKED_IN"].includes(b.status) ||
+            (b.status === "COMPLETED" && Date.parse(b.endAt) <= Date.now())
         );
 
         setTimetables(newTimetables);
@@ -1355,7 +1356,7 @@ function CalendarView() {
                                         <CalendarCheck className="h-3 w-3 shrink-0 opacity-90" />
                                       </div>
                                       <div className="flex items-center justify-between text-[9px] opacity-85">
-                                        <span className="font-medium">{matchingBk.status}</span>
+                                        <span className="font-medium">{bookingStatusAt(matchingBk, nowMs)}</span>
                                         <span className="font-mono">
                                           {new Date(matchingBk.startAt).getUTCHours()}:
                                           {String(new Date(matchingBk.startAt).getUTCMinutes()).padStart(2, "0")}
@@ -1520,7 +1521,7 @@ function CalendarView() {
                                 <div className="flex items-center gap-2">
                                   <span className="font-semibold text-sm">{matchingBk.title}</span>
                                   <Badge variant="available" dot={isCurrentCell}>
-                                    {matchingBk.status}
+                                    {bookingStatusAt(matchingBk, nowMs)}
                                   </Badge>
                                 </div>
                                 <p className="text-xs text-muted mt-0.5">
@@ -1638,21 +1639,20 @@ function CalendarView() {
           onOpenPlaque={setPlaqueBooking}
         />
 
-        <DoorPlaqueModal
-          open={!!plaqueBooking}
+        {plaqueBooking && Date.parse(plaqueBooking.endAt) > nowMs && <DoorPlaqueModal
+          open
           resource={plaqueBooking?.resource}
           onClose={() => setPlaqueBooking(null)}
           onLaunchCameraScan={() => setCheckInModalBooking(plaqueBooking)}
-        />
+        />}
 
         {/* Check-In Modal with camera scanner */}
-        <CheckInModal
-          key={checkInModalBooking?._id || "closed"}
-          open={!!checkInModalBooking}
+        {checkInModalBooking && Date.parse(checkInModalBooking.endAt) > nowMs && <CheckInModal
+          open
           onClose={() => setCheckInModalBooking(null)}
           booking={checkInModalBooking}
           onSuccess={handleBookingSuccess}
-        />
+        />}
 
         {/* Maintenance Advisory Notice Modal */}
         <Modal

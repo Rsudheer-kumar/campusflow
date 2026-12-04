@@ -972,7 +972,10 @@ export class ReservationService {
       );
     }
 
-    if ((now.getTime() > validUntil.getTime() || now.getTime() >= endAt.getTime()) && !allowEarly && !isAdmin) {
+    if (now >= endAt) {
+      throw new AppError(400, 'RESERVATION_ENDED', 'Reservation time window has already ended');
+    }
+    if (now > validUntil && !allowEarly && !isAdmin) {
       throw new AppError(
         400,
         'CHECKIN_WINDOW_EXPIRED',
@@ -993,13 +996,14 @@ export class ReservationService {
     // Ephemeral token generation: 256 bits of entropy (32 bytes hex = 64 characters)
     const plaintextToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(plaintextToken).digest('hex');
-    const expiresAt = new Date(now.getTime() + 5 * 60 * 1000); // 5-minute TTL
+    const expiresAt = new Date(Math.min(now.getTime() + 5 * 60 * 1000, endAt.getTime()));
 
     // Atomic update invalidating any previous token
     const updated = await Reservation.findOneAndUpdate(
       {
         _id: reservation._id,
         status: ReservationStatus.CONFIRMED,
+        endAt: { $gt: new Date() },
       },
       {
         $set: {
@@ -1126,7 +1130,10 @@ export class ReservationService {
       );
     }
 
-    if ((now.getTime() > validUntil.getTime() || now.getTime() >= endAt.getTime()) && !allowEarly && !isAdmin) {
+    if (now >= endAt) {
+      throw new AppError(400, 'RESERVATION_ENDED', 'Reservation time window has already ended');
+    }
+    if (now > validUntil && !allowEarly && !isAdmin) {
       throw new AppError(
         400,
         'CHECKIN_WINDOW_EXPIRED',
@@ -1185,6 +1192,7 @@ export class ReservationService {
         status: ReservationStatus.CONFIRMED,
         checkInTokenHash: reservation.checkInTokenHash,
         checkInTokenUsedAt: null,
+        endAt: { $gt: new Date() },
       },
       {
         $set: {

@@ -8,6 +8,7 @@ import { CheckInModal } from "@/components/bookings/check-in-modal";
 import { DoorPlaqueModal } from "@/components/bookings/door-plaque-modal";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { bookingStatusAt, completionLabel, useBookingClock } from "@/lib/booking-time";
 import { cn, resolveReservationTimezone } from "@/lib/utils";
 export default function BookingsPage() {
     const { user, isLoading: authLoading } = useAuth();
@@ -17,7 +18,7 @@ export default function BookingsPage() {
     // Check-In & Checkout Modal state
     const [checkInModalBooking, setCheckInModalBooking] = useState(null);
     // Door Plaque Modal state
-    const [doorPlaqueResource, setDoorPlaqueResource] = useState(null);
+    const [plaqueBooking, setPlaqueBooking] = useState(null);
     // Cancellation Modal state
     const [cancelModalBooking, setCancelModalBooking] = useState(null);
     const [cancelReason, setCancelReason] = useState("");
@@ -71,7 +72,7 @@ export default function BookingsPage() {
         }
     };
     // Filter bookings based on active tab with past completion calculation
-    const [nowMs] = useState(() => Date.now());
+    const nowMs = useBookingClock(bookings);
     const pendingBookings = useMemo(() => {
         return bookings.filter((b) => b.status === "PENDING" && new Date(b.endAt).getTime() > nowMs);
     }, [bookings, nowMs]);
@@ -81,7 +82,7 @@ export default function BookingsPage() {
     }, [bookings, nowMs]);
 
     const completedBookings = useMemo(() => {
-        return bookings.filter((b) => b.status === "COMPLETED" || ((b.status === "CONFIRMED" || b.status === "CHECKED_IN") && new Date(b.endAt).getTime() <= nowMs));
+        return bookings.filter((b) => bookingStatusAt(b, nowMs) === "COMPLETED");
     }, [bookings, nowMs]);
 
     const cancelledBookings = useMemo(() => {
@@ -154,12 +155,7 @@ export default function BookingsPage() {
                 const sDate = new Date(booking.startAt);
                 const eDate = new Date(booking.endAt);
                 const isPast = eDate.getTime() <= nowMs;
-                const isCompleted = booking.status === "COMPLETED" || ((booking.status === "CONFIRMED" || booking.status === "CHECKED_IN") && isPast);
-                const displayStatus = booking.status === "CANCELLED" || booking.status === "REJECTED"
-                    ? booking.status
-                    : isCompleted
-                    ? "COMPLETED"
-                    : booking.status;
+                const displayStatus = bookingStatusAt(booking, nowMs);
 
                 const bTz = booking.timezone || resObj?.timezone || resolveReservationTimezone(resObj);
                 const tzLabel = bTz ? bTz.split("/").pop().replace(/_/g, " ") : "Local";
@@ -320,7 +316,7 @@ export default function BookingsPage() {
                       </Button>)}
 
                     {/* View Official Door QR Plaque */}
-                    {resObj && (<Button variant="outline" size="sm" icon={<DoorClosed className="h-4 w-4"/>} onClick={() => setDoorPlaqueResource(resObj)} title="View Door QR Plaque">
+                    {canCheckIn && resObj && (<Button variant="outline" size="sm" icon={<DoorClosed className="h-4 w-4"/>} onClick={() => setPlaqueBooking(booking)} title="View Door QR Plaque">
                         Door Plaque
                       </Button>)}
 
@@ -332,7 +328,7 @@ export default function BookingsPage() {
                     {/* Concluded session pill */}
                     {displayStatus === "COMPLETED" && (<span className="text-xs text-muted font-medium flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-2/60 border border-border/50">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400"/>
-                        Class Completed
+                        {completionLabel(booking)}
                       </span>)}
 
                     {resObj && (<Link href={`/dashboard/calendar?resourceId=${resObj._id}&date=${booking.startAt}`}>
@@ -380,18 +376,13 @@ export default function BookingsPage() {
         </Modal>
 
         {/* Phase 3.3 Check-In & Checkout Modal */}
-        <CheckInModal open={!!checkInModalBooking} onClose={() => setCheckInModalBooking(null)} booking={checkInModalBooking} onSuccess={fetchBookings}/>
+        {checkInModalBooking && Date.parse(checkInModalBooking.endAt) > nowMs &&
+          <CheckInModal open onClose={() => setCheckInModalBooking(null)} booking={checkInModalBooking} onSuccess={fetchBookings}/>}
 
         {/* Facility Door QR Plaque Modal */}
-        <DoorPlaqueModal open={!!doorPlaqueResource} onClose={() => setDoorPlaqueResource(null)} resource={doorPlaqueResource} onLaunchCameraScan={(res) => {
-          const matchedBooking = bookings.find(b => {
-            const bResId = typeof b.resource === "object" ? b.resource?._id : b.resource;
-            return bResId === res._id;
-          });
-          if (matchedBooking) {
-            setCheckInModalBooking(matchedBooking);
-          }
-        }}/>
+        {plaqueBooking && Date.parse(plaqueBooking.endAt) > nowMs &&
+          <DoorPlaqueModal open onClose={() => setPlaqueBooking(null)} resource={plaqueBooking.resource}
+            onLaunchCameraScan={() => setCheckInModalBooking(plaqueBooking)}/>}
       </PageContainer>
     </div>);
 }

@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/badge";
+import { bookingStatusAt, completionLabel } from "@/lib/booking-time";
 import { Button } from "@/components/ui/button";
 import { Building2, Calendar, Clock, User, ShieldAlert, ShieldCheck, Timer, AlertCircle, QrCode, LogOut, DoorClosed } from "lucide-react";
 function formatDuration(diffMs) {
@@ -104,7 +105,8 @@ export function BookingDetailModal({ open, onClose, booking, resource, canManage
         hour12: false,
         timeZone: booking.timezone || "UTC",
     }).format(endDate);
-    const statusVariant = booking.status === "CONFIRMED" || booking.status === "CHECKED_IN"
+    const displayStatus = bookingStatusAt(booking, Date.now());
+    const statusVariant = displayStatus === "CONFIRMED" || displayStatus === "CHECKED_IN"
         ? "available"
         : booking.status === "PENDING"
             ? "occupied"
@@ -121,10 +123,10 @@ export function BookingDetailModal({ open, onClose, booking, resource, canManage
                 : "bg-surface-2/60 border-border text-muted"}`}>
           <div className="flex items-center gap-2.5">
             <Badge variant={statusVariant} dot={countdownInfo.timeState === "IN_PROGRESS"}>
-              {booking.status}
+              {displayStatus}
             </Badge>
             <span className="text-xs font-semibold tracking-wide uppercase opacity-80">
-              {countdownInfo.timeState === "IN_PROGRESS"
+              {displayStatus === "COMPLETED" ? completionLabel(booking) : countdownInfo.timeState === "IN_PROGRESS"
             ? "Active Now"
             : countdownInfo.timeState === "UPCOMING"
                 ? "Upcoming Session"
