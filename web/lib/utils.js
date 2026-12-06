@@ -153,6 +153,7 @@ export function isRecurringCampusHoliday(dateStr) {
  */
 export function isFacultyOrHodRoom(resource) {
     if (!resource) return false;
+    if (resource.block === "BLOCK_D" || resource.location?.block === "BLOCK_D" || /block\s*d\b|innovation\s*cent(er|re)/i.test(resource.location?.building || "")) return true;
     const cat = resource.roomCategory || resource.category || "";
     if (cat === "HOD_ROOM" || cat === "FACULTY_ROOM") return true;
     const code = resource.code || "";

@@ -204,7 +204,7 @@ export const VERIFIED_CAMPUS_BUILDINGS = [
     size: [6.5, 4, 8],
     accentColor: "#A855F7",
     resources: [
-      { code: "SEM-204", name: "Executive Seminar Room", floor: "2", roomNumber: "204", capacity: 25, type: "Seminar Room", block: "BLOCK_D", roomCategory: "SEMINAR_ROOM", allowedRoles: ["STUDENT", "FACULTY", "DEPARTMENT_HEAD", "ADMIN"] },
+      { code: "SEM-204", name: "Executive Seminar Room", floor: "2", roomNumber: "204", capacity: 25, type: "Seminar Room", block: "BLOCK_D", roomCategory: "SEMINAR_ROOM", allowedRoles: ["FACULTY", "DEPARTMENT_HEAD", "ADMIN"] },
       { code: "FAC-301", name: "Faculty Collaborative Room Alpha", floor: "3", roomNumber: "301", capacity: 16, type: "Faculty Room", block: "BLOCK_D", roomCategory: "FACULTY_ROOM", allowedRoles: ["FACULTY", "DEPARTMENT_HEAD", "ADMIN"] },
       { code: "HOD-401", name: "CS Department Head Dedicated Suite", floor: "4", roomNumber: "401", capacity: 12, type: "HOD Room", block: "BLOCK_D", roomCategory: "HOD_ROOM", allowedRoles: ["DEPARTMENT_HEAD", "ADMIN"] },
       { code: "HOD-402", name: "ECE Department Head Dedicated Suite", floor: "4", roomNumber: "402", capacity: 10, type: "HOD Room", block: "BLOCK_D", roomCategory: "HOD_ROOM", allowedRoles: ["DEPARTMENT_HEAD", "ADMIN"] },

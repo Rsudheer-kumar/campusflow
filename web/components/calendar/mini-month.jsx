@@ -8,7 +8,7 @@ const dayColors = {
   Saturday: "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
   Sunday: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200",
   Holiday: "bg-amber-200 text-amber-950 dark:bg-amber-900 dark:text-amber-100",
-  "Admin holiday": "bg-violet-200 text-violet-950 dark:bg-violet-900 dark:text-violet-100",
+  "HOD holiday": "bg-violet-200 text-violet-950 dark:bg-violet-900 dark:text-violet-100",
 };
 
 export function MiniMonth({ date, today, getHoliday, onSelect }) {
@@ -35,7 +35,7 @@ export function MiniMonth({ date, today, getHoliday, onSelect }) {
           const weekend = ["Sunday", null, null, null, null, null, "Saturday"][day.getUTCDay()];
           let category = weekend;
           if (holiday && !holiday.recurring) {
-            category = holiday.source === "ADMIN_DECLARED" ? "Admin holiday" : "Holiday";
+            category = holiday.source === "ADMIN_DECLARED" ? "HOD holiday" : "Holiday";
           }
           const scope = holiday?.scope === "SPECIFIC_BLOCKS" ? "Selected blocks only"
             : holiday?.scope === "SPECIFIC_RESOURCES" ? "Selected rooms only" : null;

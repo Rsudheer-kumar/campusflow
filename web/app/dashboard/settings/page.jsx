@@ -189,7 +189,7 @@ export default function SettingsPage() {
                 <div className="flex items-center gap-1.5">
                   {profile.roles?.map((role) => (
                     <Badge key={role} variant="primary">
-                      {role}
+                      {role === "ADMIN" ? "HOD" : role}
                     </Badge>
                   ))}
                 </div>
@@ -269,13 +269,13 @@ export default function SettingsPage() {
                 <div className="p-3 rounded bg-surface border border-border">
                   <div className="font-semibold text-foreground mb-1">Check-In Window</div>
                   <p className="text-muted">
-                    QR scan opens 15 minutes before slot start and closes 15 minutes after start.
+                    QR scan opens 15 minutes before slot start and closes 30 minutes after start.
                   </p>
                 </div>
                 <div className="p-3 rounded bg-surface border border-border">
                   <div className="font-semibold text-foreground mb-1">Auto-Release Rule</div>
                   <p className="text-muted">
-                    Unclaimed rooms are auto-released after 15 minutes grace period for campus use.
+                    Unclaimed rooms are auto-released after a 30-minute grace period for campus use.
                   </p>
                 </div>
                 <div className="p-3 rounded bg-surface border border-border">
@@ -389,7 +389,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   <Badge variant="primary" dot>
-                    Administrator Only
+                    HOD Only
                   </Badge>
                 </div>
 

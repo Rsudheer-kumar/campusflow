@@ -9,6 +9,7 @@ import { ResourceService } from '../services/resource.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { logger } from '../utils/logger.js';
 import { memoryCache } from '../utils/memoryCache.js';
+import { canAccessBlockD, isBlockD, blockDExclusions } from '../utils/block-access.js';
 
 export class ResourceController {
   /**
@@ -31,6 +32,14 @@ export class ResourceController {
       const { search, building, status, resourceType, page = 1, limit = 20 } = filters;
 
       const query = {};
+      if (!canAccessBlockD(userRoles)) query.$nor = [...blockDExclusions];
+      if (isStudentOnly) {
+        query.$nor = [...(query.$nor || []),
+          { roomCategory: { $in: ['HOD_ROOM', 'FACULTY_ROOM'] } },
+          { code: /^(HOD|FAC)-/i },
+          { allowedRoles: { $exists: true, $ne: [], $nin: ['STUDENT'] } },
+        ];
+      }
 
       // Restrict HOD and Faculty rooms from students safely after fetch
       if (status) {
@@ -64,16 +73,6 @@ export class ResourceController {
           .lean(),
         Resource.countDocuments(query),
       ]);
-
-      if (isStudentOnly) {
-        resources = resources.filter((r) => {
-          if (r.roomCategory === 'HOD_ROOM' || r.roomCategory === 'FACULTY_ROOM') return false;
-          if (r.code && /^(HOD|FAC)-/i.test(r.code)) return false;
-          if (Array.isArray(r.allowedRoles) && r.allowedRoles.length > 0 && !r.allowedRoles.includes('STUDENT')) return false;
-          return true;
-        });
-        total = resources.length;
-      }
 
       const payload = {
         resources,
@@ -118,7 +117,7 @@ export class ResourceController {
         .populate('resourceType', 'name code category')
         .lean();
 
-      if (!resource) {
+      if (!resource || (isBlockD(resource) && !canAccessBlockD(req.user?.roles))) {
         sendError(res, 'NOT_FOUND', `Resource with identifier "${id}" not found`, 404);
         return;
       }

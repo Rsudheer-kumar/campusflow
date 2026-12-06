@@ -74,7 +74,7 @@ export function DeclareHolidayModal({ open, onClose, onSuccess, initialStartDate
       open={open}
       onClose={handleClose}
       title="Declare Campus Holiday"
-      description="Administrator tool to declare unexpected university closures, local holidays, or academic breaks."
+      description="HOD tool to declare unexpected university closures, local holidays, or academic breaks."
       size="md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">

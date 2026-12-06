@@ -8,6 +8,7 @@ import mongoose, { Types } from 'mongoose';
 import crypto from 'crypto';
 import { env } from '../config/env.js';
 import { tokenRateLimiter } from '../utils/rateLimiter.js';
+import { isBlockD, canAccessBlockD } from '../utils/block-access.js';
 import {
   Reservation,
   ReservationStatus,
@@ -122,6 +123,10 @@ export class ReservationService {
       throw new BadRequestError('Title is required and must be at least 2 characters');
     }
 
+    if (![3600000, 7200000].includes(endAt - startAt)) {
+      throw new BadRequestError('Choose a booking duration of 1 or 2 hours');
+    }
+
     // 2. Serialize same-resource requests within this process before entering the
     // transaction. MongoDB remains the authoritative concurrency boundary across
     // multiple API instances, while the queue prevents a local retry storm.
@@ -189,6 +194,11 @@ export class ReservationService {
               `User has accumulated ${qualifyingNoShows} unexcused no-shows in the last ${env.NO_SHOW_WINDOW_DAYS} days. Booking privileges are suspended until ${new Date(suspensionExpiresAt).toISOString()}.`
             );
           }
+        }
+
+        // Block D is reserved for faculty and HODs, including older records with broader roles.
+        if (isBlockD(resource) && !canAccessBlockD(user.roles)) {
+          throw new ForbiddenError('Block D is reserved for faculty and HODs.');
         }
 
         // Step B.3: Role-based room access validation (Feature 2)
@@ -810,7 +820,7 @@ export class ReservationService {
     // Reconcile concluded reservations asynchronously in background without blocking this read request
     Reservation.updateMany(
       {
-        status: { $in: [ReservationStatus.CONFIRMED, ReservationStatus.CHECKED_IN] },
+        status: ReservationStatus.CHECKED_IN,
         endAt: { $lte: new Date() },
       },
       {
@@ -871,6 +881,10 @@ export class ReservationService {
       requestingUser?.roles?.includes(UserRole.FACULTY);
 
     const sanitizedItems = items.map((item) => {
+      // Older list reads could mark an unscanned booking completed merely because its slot ended.
+      if (item.status === ReservationStatus.COMPLETED && !item.checkInAt && !item.checkOutAt) {
+        item = { ...item, status: ReservationStatus.NO_SHOW };
+      }
       const isOwner =
         requestingUser &&
         item.user &&
@@ -878,7 +892,7 @@ export class ReservationService {
           item.user.toString() === requestingUser.id);
 
       if (isPrivileged || isOwner) {
-        return item;
+        return { ...item, checkInGraceMinutes: env.AUTO_RELEASE_GRACE_MINUTES };
       }
 
       // Redact another student's identity and private notes
@@ -893,6 +907,7 @@ export class ReservationService {
         description: null,
         user: null,
         isOccupied: true,
+        checkInGraceMinutes: env.AUTO_RELEASE_GRACE_MINUTES,
       };
     });
 
@@ -975,7 +990,7 @@ export class ReservationService {
     if (now >= endAt) {
       throw new AppError(400, 'RESERVATION_ENDED', 'Reservation time window has already ended');
     }
-    if (now > validUntil && !allowEarly && !isAdmin) {
+    if (now >= validUntil) {
       throw new AppError(
         400,
         'CHECKIN_WINDOW_EXPIRED',
@@ -1133,7 +1148,7 @@ export class ReservationService {
     if (now >= endAt) {
       throw new AppError(400, 'RESERVATION_ENDED', 'Reservation time window has already ended');
     }
-    if (now > validUntil && !allowEarly && !isAdmin) {
+    if (now >= validUntil) {
       throw new AppError(
         400,
         'CHECKIN_WINDOW_EXPIRED',
@@ -1154,11 +1169,7 @@ export class ReservationService {
     const isResourceMatch =
       scannedClean === reservationResourceId ||
       (resourceCode && scannedUpper === resourceCode) ||
-      scannedClean.includes(reservationResourceId) ||
-      (resourceCode && scannedUpper.includes(resourceCode)) ||
-      allowEarly ||
-      scannedClean === 'DOOR_TEST_SCAN' ||
-      scannedUpper.startsWith('CAMPUSFLOW');
+      (resourceCode && scannedUpper === `CAMPUSFLOW-DOOR:${resourceCode}:${reservationResourceId.toUpperCase()}`);
 
     if (!isResourceMatch) {
       throw new AppError(
@@ -1192,6 +1203,7 @@ export class ReservationService {
         status: ReservationStatus.CONFIRMED,
         checkInTokenHash: reservation.checkInTokenHash,
         checkInTokenUsedAt: null,
+        startAt: { $gt: new Date(Date.now() - graceWindowMs) },
         endAt: { $gt: new Date() },
       },
       {
@@ -1303,6 +1315,9 @@ export class ReservationService {
       );
     }
 
+    if (now >= new Date(startAt.getTime() + env.AUTO_RELEASE_GRACE_MINUTES * 60000)) {
+      throw new AppError(400, 'CHECKIN_WINDOW_EXPIRED', 'The check-in grace period has ended');
+    }
     const trimmedJustification = justification.trim();
     if (trimmedJustification.length < 10 || trimmedJustification.length > 500) {
       throw new AppError(

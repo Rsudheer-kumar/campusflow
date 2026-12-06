@@ -96,7 +96,7 @@ export function UserMenu() {
             <p className="text-sm font-semibold text-[var(--dash-text)] tracking-tight">{user?.name || "CampusFlow User"}</p>
             <p className="truncate text-xs text-[var(--dash-text-secondary)] font-mono">{user?.email || "student@campusflow.edu"}</p>
             <span className="mt-1.5 inline-flex items-center rounded-md border border-[var(--dash-border)] bg-[var(--dash-card-subtle)] px-2 py-0.5 text-[10px] font-mono font-medium text-[var(--dash-text)] uppercase tracking-wider">
-              {primaryRole}
+              {primaryRole === "ADMIN" ? "HOD" : primaryRole}
             </span>
           </div>
 

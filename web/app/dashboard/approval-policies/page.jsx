@@ -37,18 +37,17 @@ import { useAuth } from "@/lib/auth";
 const VALID_APPROVER_ROLES = [
   { value: "DEPARTMENT_HEAD", label: "Department Head" },
   { value: "FACILITY_MANAGER", label: "Facility Manager" },
-  { value: "ADMIN", label: "System Administrator" },
+  { value: "ADMIN", label: "HOD" },
 ];
 
 const REQUESTER_ROLES = [
   { value: "", label: "All Roles (Wildcard Policy)" },
   { value: "STUDENT", label: "Student" },
   { value: "FACULTY", label: "Faculty" },
-  { value: "STAFF", label: "Staff" },
   { value: "DEPARTMENT_HEAD", label: "Department Head" },
   { value: "FACILITY_MANAGER", label: "Facility Manager" },
   { value: "CUSTODIAN", label: "Custodian" },
-  { value: "ADMIN", label: "Administrator" },
+  { value: "ADMIN", label: "HOD" },
 ];
 
 const DEFAULT_FORM = {
@@ -378,8 +377,7 @@ export default function ApprovalPoliciesPage() {
                   Access Restricted
                 </h3>
                 <p className="text-sm text-muted leading-relaxed">
-                  Approval policy administration is restricted to Department Heads, Facility
-                  Managers, and System Administrators.
+                  HODs and facility managers can manage approval policies.
                 </p>
               </div>
               <Link href="/dashboard">
@@ -612,7 +610,7 @@ export default function ApprovalPoliciesPage() {
                         <Badge variant="secondary">
                           <Users className="h-3 w-3 mr-1 text-muted" />
                           {policy.requesterRole
-                            ? `Requester: ${policy.requesterRole}`
+                            ? `Requester: ${policy.requesterRole === "ADMIN" ? "HOD" : policy.requesterRole}`
                             : "All Requester Roles"}
                         </Badge>
                       </div>
@@ -687,7 +685,7 @@ export default function ApprovalPoliciesPage() {
                                 #{step.stepOrder}
                               </span>
                               <span className="font-medium text-foreground">
-                                {step.approverRole}
+                                {step.approverRole === "ADMIN" ? "HOD" : step.approverRole}
                               </span>
                               {step.timeoutHours ? (
                                 <span className="flex items-center gap-0.5 text-[11px] text-muted">

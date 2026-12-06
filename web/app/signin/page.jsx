@@ -9,13 +9,11 @@ import {
   UserPlus,
   LogIn,
   CheckCircle2,
-  ShieldCheck,
   Eye,
   EyeOff,
-  ArrowRight,
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, Input, Button } from "@/components/ui";
-import { api, setStoredAccessToken, setStoredUser, getStoredUser, prewarmBackend } from "@/lib/api";
+import { api, setStoredAccessToken, setStoredUser, prewarmBackend } from "@/lib/api";
 
 const DEMO_ACCOUNTS = [
   {
@@ -47,13 +45,13 @@ const DEMO_ACCOUNTS = [
     },
   },
   {
-    role: "Admin",
+    role: "HOD",
     email: "admin@campusflow.edu",
     password: "CampusFlow@2026!",
     desc: "Facility manager, catalogue governance & system overrides",
     userObj: {
       id: "66f000000000000000000003",
-      name: "System Administrator",
+      name: "Campus HOD",
       email: "admin@campusflow.edu",
       roles: ["ADMIN", "FACILITY_MANAGER"],
       department: "Campus Facilities",
@@ -76,6 +74,7 @@ function SignInForm() {
   // Register state
   const [regName, setRegName] = useState("");
   const [regEmail, setRegEmail] = useState("");
+  const [regEmailError, setRegEmailError] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [showRegPassword, setShowRegPassword] = useState(false);
   const [regRole, setRegRole] = useState("STUDENT");
@@ -84,13 +83,8 @@ function SignInForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
-  const [existingUser, setExistingUser] = useState(null);
 
   useEffect(() => {
-    try {
-      const stored = getStoredUser();
-      if (stored) setExistingUser(stored);
-    } catch {}
     // Eagerly prewarm backend on signin page mount to minimize cold start wait
     prewarmBackend();
   }, []);
@@ -181,10 +175,16 @@ function SignInForm() {
 
   const handleRegister = async (e) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!regName.trim() || !regEmail.trim() || !regPassword) {
       setError("Name, email, and password are required.");
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail.trim())) {
+      setRegEmailError("Enter a complete email address, such as name@campusflow.edu.");
+      return;
+    }
+    setRegEmailError("");
     setIsLoading(true);
     setError(null);
     setSuccessMessage(null);
@@ -196,12 +196,18 @@ function SignInForm() {
         role: regRole,
         department: regDepartment.trim(),
       });
-      setEmail(regEmail.trim().toLowerCase());
-      setPassword("");
-      setRegPassword("");
-      setExistingUser(null);
-      setActiveTab("signin");
-      setSuccessMessage("Account created successfully. Please sign in with your new account.");
+      try {
+        await api.auth.login(regEmail.trim().toLowerCase(), regPassword);
+        router.push("/dashboard");
+        return;
+      } catch {
+        setEmail(regEmail.trim().toLowerCase());
+        setPassword("");
+        setRegPassword("");
+        setActiveTab("signin");
+        setSuccessMessage("Account created. Automatic sign-in failed; please sign in with your new account.");
+        return;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create account. Please try again.");
     } finally {
@@ -275,23 +281,6 @@ function SignInForm() {
         </CardHeader>
 
         <CardContent className="pt-4">
-          {/* Active session reminder banner if already logged in */}
-          {existingUser && (
-            <div className="mb-4 p-3 rounded-md border border-border bg-surface-2 flex items-center justify-between text-xs text-foreground">
-              <div className="flex items-center gap-2 min-w-0">
-                <ShieldCheck className="h-4 w-4 text-foreground shrink-0" />
-                <span className="truncate">
-                  Already logged in as <strong>{existingUser.name}</strong> ({existingUser.roles?.[0] || "User"})
-                </span>
-              </div>
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-1 font-semibold text-xs text-foreground hover:underline ml-2 shrink-0"
-              >
-                Go to Dashboard <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          )}
 
           {error && (
             <div
@@ -430,7 +419,8 @@ function SignInForm() {
                   required
                   placeholder="jordan.smith@campusflow.edu"
                   value={regEmail}
-                  onChange={(e) => setRegEmail(e.target.value)}
+                    onChange={(e) => { setRegEmail(e.target.value); setRegEmailError(""); }}
+                    error={regEmailError}
                   disabled={isLoading}
                 />
               </div>
@@ -446,8 +436,7 @@ function SignInForm() {
                   >
                     <option value="STUDENT">Student</option>
                     <option value="FACULTY">Faculty</option>
-                    <option value="STAFF">Staff</option>
-                    <option value="ADMIN">Administrator</option>
+                    <option value="ADMIN">HOD</option>
                   </select>
                 </div>
 
@@ -495,6 +484,8 @@ function SignInForm() {
                   Must be at least 8 characters and include uppercase, lowercase, number, and special character.
                 </p>
               </div>
+
+              {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
               <Button
                 type="submit"

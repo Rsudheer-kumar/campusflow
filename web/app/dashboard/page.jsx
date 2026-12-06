@@ -22,6 +22,7 @@ import { PageContainer } from "@/components/layout";
 import { Badge, Skeleton } from "@/components/ui";
 import { CampusWorkspace } from "@/components/campus/campus-workspace";
 import { api } from "@/lib/api";
+import { bookingStatusAt, bookingStatusLabel, useBookingClock } from "@/lib/booking-time";
 import { useAuth } from "@/lib/auth";
 
 const ACTIVE_RESERVATION_STATES = Object.freeze(["CONFIRMED", "PENDING", "CHECKED_IN"]);
@@ -123,7 +124,7 @@ function formatRole(role) {
   const map = {
     STUDENT: "Student",
     FACULTY: "Faculty Member",
-    ADMIN: "System Administrator",
+    ADMIN: "HOD",
     FACILITY_MANAGER: "Facility Manager",
     DEPARTMENT_HEAD: "Department Head",
     DEAN: "Academic Dean",
@@ -316,6 +317,7 @@ export default function DashboardPage() {
     return deduped;
   }, [rawBookings, user]);
 
+  const nowMs = useBookingClock(userBookings);
   const todayScheduleData = useMemo(() => {
     const refDate = new Date(lastFetchedAt);
     const bounds = getTodayBoundsInTimezone(refDate, timeZone);
@@ -324,7 +326,7 @@ export default function DashboardPage() {
 
     const filtered = userBookings
       .filter((b) => {
-        if (!ACTIVE_RESERVATION_STATES.includes(b.status)) return false;
+        if (!b.status || ["CANCELLED", "REJECTED"].includes(b.status)) return false;
         const bStartMs = new Date(b.startAt).getTime();
         const bEndMs = new Date(b.endAt).getTime();
         if (isNaN(bStartMs) || isNaN(bEndMs)) return false;
@@ -339,16 +341,15 @@ export default function DashboardPage() {
   }, [userBookings, timeZone, lastFetchedAt]);
 
   const upcomingBookings = useMemo(() => {
-    const nowMs = lastFetchedAt;
     return userBookings
       .filter((b) => {
-        if (!ACTIVE_RESERVATION_STATES.includes(b.status)) return false;
+        if (!ACTIVE_RESERVATION_STATES.includes(bookingStatusAt(b, nowMs))) return false;
         const bEndMs = new Date(b.endAt).getTime();
         if (isNaN(bEndMs)) return false;
         return bEndMs > nowMs;
       })
       .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
-  }, [userBookings, lastFetchedAt]);
+  }, [userBookings, nowMs]);
 
   const displayedPendingCount = useMemo(() => {
     if (isReviewer) {
@@ -488,7 +489,7 @@ export default function DashboardPage() {
                           }
                           dot
                         >
-                          {b.status}
+                          {bookingStatusLabel(b, nowMs)}
                         </Badge>
                       </div>
                     </div>
@@ -591,7 +592,7 @@ export default function DashboardPage() {
             { code: "LAB-301", name: "AI & Robotics Lab", meta: "Turing Center • Floor 3 • 45 seats" },
             { code: "LH-102", name: "Hopper Lecture Hall", meta: "Hopper Complex • Floor 1 • 80 seats" },
             { code: "SEM-204", name: "Executive Seminar Room", meta: "Innovation Center • Floor 2 • 25 seats" },
-          ].map((room) => (
+          ].filter((room) => room.code !== "SEM-204" || user?.roles?.some((r) => ["FACULTY", "ADMIN", "DEPARTMENT_HEAD"].includes(r))).map((room) => (
             <div
               key={room.code}
               className="p-3 rounded-xl bg-[var(--dash-card-subtle)] border border-[var(--dash-border)] hover:bg-[var(--dash-card-hover)] hover:border-[var(--dash-border-hover)] transition-all flex items-center justify-between gap-3"

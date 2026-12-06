@@ -24,6 +24,7 @@ import {
 import { BadRequestError } from '../utils/errors.js';
 import { QuotaService } from './quota.service.js';
 import { HolidayService } from './holiday.service.js';
+import { isBlockD, canAccessBlockD } from '../utils/block-access.js';
 
 /**
  * @typedef {Object} AvailabilityCheckParams
@@ -575,6 +576,11 @@ export class AvailabilityService {
 
     if (!resources || resources.length === 0) {
       return null;
+    }
+
+    if (!canAccessBlockD(params.userRoles)) {
+      resources = resources.filter((resource) => !isBlockD(resource));
+      if (resources.length === 0) return null;
     }
 
     // Role-based visibility: hide HOD and Faculty rooms from students

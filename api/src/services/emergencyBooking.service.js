@@ -43,6 +43,9 @@ export class EmergencyBookingService {
     if (isNaN(startAt.getTime()) || isNaN(endAt.getTime()) || startAt >= endAt) {
       throw new BadRequestError('startAt and endAt must be valid timestamps with startAt < endAt');
     }
+    if (![3600000, 7200000].includes(endAt - startAt)) {
+      throw new BadRequestError('Choose a booking duration of 1 or 2 hours');
+    }
 
     // Define the tier priorities
     const searchTiers = [
@@ -136,6 +139,9 @@ export class EmergencyBookingService {
           });
         }
       }
+    }
+    if (![3600000, 7200000].includes(endAt - startAt)) {
+      throw new BadRequestError('Choose a booking duration of 1 or 2 hours');
     }
 
     if (availableResults.length > 0) {

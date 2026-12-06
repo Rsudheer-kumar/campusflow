@@ -619,14 +619,14 @@ export default function AvailabilityRulesPage() {
                               <div className="flex items-center gap-2">
                                 <span className="font-semibold text-amber-300">Under Scheduled Maintenance</span>
                                 <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                                  Admin Reason
+                                  HOD Reason
                                 </span>
                               </div>
                               <p className="text-amber-200/90 font-medium">
                                 {rule.deactivationReason || "Scheduled facility maintenance"}
                               </p>
                               <p className="text-[11px] text-amber-400/70 italic">
-                                🔒 Confidential: Visible only to administrators. Students and faculty see standard &quot;Under Maintenance&quot; notice without this internal detail.
+                                🔒 Only HODs and facility managers can see this reason. Students and faculty see &quot;Under Maintenance&quot;.
                               </p>
                             </div>
                           </div>
@@ -1200,7 +1200,7 @@ export default function AvailabilityRulesPage() {
               />
               <p className="text-[11px] text-muted flex items-center gap-1.5 pt-0.5">
                 <span>🔒</span>
-                <span>Confidential: Reason is visible only to Admins and Facility Managers. Students and faculty will only see &quot;Under Maintenance&quot;.</span>
+                <span>Only HODs and facility managers can see this reason. Students and faculty see &quot;Under Maintenance&quot;.</span>
               </p>
             </div>
 
@@ -1320,7 +1320,6 @@ export default function AvailabilityRulesPage() {
                   options={[
                     { value: "STUDENT", label: "STUDENT" },
                     { value: "FACULTY", label: "FACULTY" },
-                    { value: "STAFF", label: "STAFF" },
                   ]}
                   onChange={(e) =>
                     setQuotaForm((prev) => ({ ...prev, role: e.target.value }))

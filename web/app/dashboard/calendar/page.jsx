@@ -31,7 +31,7 @@ import { TimetableDetailModal } from "@/components/calendar/timetable-detail-mod
 import { BookingDetailModal } from "@/components/calendar/booking-detail-modal";
 import { CheckInModal } from "@/components/bookings/check-in-modal";
 import { DoorPlaqueModal } from "@/components/bookings/door-plaque-modal";
-import { bookingStatusAt, useBookingClock } from "@/lib/booking-time";
+import { bookingStatusAt, bookingStatusLabel, useBookingClock } from "@/lib/booking-time";
 import { HolidayNoticeModal } from "@/components/calendar/holiday-notice-modal";
 import { DeclareHolidayModal } from "@/components/calendar/declare-holiday-modal";
 import { api } from "@/lib/api";
@@ -41,6 +41,7 @@ import {
   isRecurringCampusHoliday,
   resolveReservationTimezone,
   localToUtc,
+  utcToLocalParts,
   isFacultyOrHodRoom,
 } from "@/lib/utils";
 
@@ -377,10 +378,15 @@ function CalendarView() {
 
         if (request !== scheduleRequest.current) return;
         const newTimetables = ttRes.entries || [];
-        const newBookings = (bkRes.bookings || []).filter(
-          (b) => ["CONFIRMED", "PENDING", "CHECKED_IN"].includes(b.status) ||
-            (b.status === "COMPLETED" && Date.parse(b.endAt) <= Date.now())
-        );
+        const scheduleBookings = [...bkRes.bookings];
+        for (let page = 2; page <= bkRes.totalPages; page++) {
+          const next = await api.bookings.list({ resourceId: selectedResourceId, startAt, endAt, page, limit: 100 });
+          if (request !== scheduleRequest.current) return;
+          scheduleBookings.push(...next.bookings);
+        }
+        const newBookings = scheduleBookings
+          .filter(b => ["CONFIRMED", "PENDING", "CHECKED_IN", "COMPLETED", "NO_SHOW"].includes(b.status))
+          .sort((a, b) => Number(["NO_SHOW", "COMPLETED"].includes(a.status)) - Number(["NO_SHOW", "COMPLETED"].includes(b.status)));
 
         setTimetables(newTimetables);
         setBookings(newBookings);
@@ -409,7 +415,7 @@ function CalendarView() {
   }, [selectedResourceId, visibleRange, loadScheduleData]);
 
   useEffect(() => {
-    if (selectedBooking?.status !== "PENDING" || !ownsBooking(selectedBooking, user)) return;
+    if (!selectedResourceId) return;
     const refresh = () => { if (!document.hidden) loadScheduleData(); };
     const timer = window.setInterval(refresh, 30_000);
     window.addEventListener("focus", refresh);
@@ -417,7 +423,7 @@ function CalendarView() {
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [selectedBooking, user, loadScheduleData]);
+  }, [selectedResourceId, loadScheduleData]);
 
   // Date Navigation Handlers
   const handlePrev = () => {
@@ -487,7 +493,7 @@ function CalendarView() {
       end: end.toISOString(),
     });
     setIsModalOpen(true);
-  }, [activeResource, facilityTz]);
+  }, [activeResource, facilityTz, setMaintenanceNoticeFacility]);
 
   const handleBookingSuccess = () => {
     scheduleCacheRef.current.clear();
@@ -612,7 +618,7 @@ function CalendarView() {
       const slotStartUtc = localToUtc(dateStr, `${String(h).padStart(2, "0")}:00`, facilityTz);
       const slotEndUtc = localToUtc(dateStr, `${String(h + 1).padStart(2, "0")}:00`, facilityTz);
       const hasTt = dayTt.some((tt) => new Date(tt.startAt) < slotEndUtc && new Date(tt.endAt) > slotStartUtc);
-      const hasBk = dayBk.some((bk) => new Date(bk.startAt) < slotEndUtc && new Date(bk.endAt) > slotStartUtc);
+      const hasBk = dayBk.some((bk) => !["NO_SHOW", "COMPLETED"].includes(bookingStatusAt(bk, nowMs)) && new Date(bk.startAt) < slotEndUtc && new Date(bk.endAt) > slotStartUtc);
       if (hasTt || hasBk) bookedHours++;
       else if (!holiday && !isMaintenance && slotEndUtc.getTime() > nowMs) {
         availableHours++;
@@ -725,7 +731,7 @@ function CalendarView() {
                   <option value="BLOCK_A" className="bg-surface text-foreground">Block A (Comp Labs)</option>
                   <option value="BLOCK_B" className="bg-surface text-foreground">Block B (ECE/EE Labs)</option>
                   <option value="BLOCK_C" className="bg-surface text-foreground">Block C (Chemical Labs)</option>
-                  <option value="BLOCK_D" className="bg-surface text-foreground">Block D (Faculty & HOD)</option>
+                  {user?.roles?.some((r) => ["FACULTY", "ADMIN", "DEPARTMENT_HEAD"].includes(r)) && <option value="BLOCK_D" className="bg-surface text-foreground">Block D (Faculty & HOD)</option>}
                 </select>
               </div>
             </div>
@@ -1076,6 +1082,7 @@ function CalendarView() {
                                 <span className="truncate">
                                   {availability.dayBk.length} Reservation
                                   {availability.dayBk.length > 1 ? "s" : ""}
+                                  {availability.dayBk.length === 1 && ` · ${bookingStatusLabel(availability.dayBk[0], nowMs)}`}
                                 </span>
                               </div>
                             )}
@@ -1358,10 +1365,9 @@ function CalendarView() {
                                         <CalendarCheck className="h-3 w-3 shrink-0 opacity-90" />
                                       </div>
                                       <div className="flex items-center justify-between text-[9px] opacity-85">
-                                        <span className="font-medium">{bookingStatusAt(matchingBk, nowMs)}</span>
+                                        <span className="font-medium">{bookingStatusLabel(matchingBk, nowMs)}</span>
                                         <span className="font-mono">
-                                          {new Date(matchingBk.startAt).getUTCHours()}:
-                                          {String(new Date(matchingBk.startAt).getUTCMinutes()).padStart(2, "0")}
+                                          {utcToLocalParts(matchingBk.startAt, facilityTz).time} – {utcToLocalParts(matchingBk.endAt, facilityTz).time}
                                         </span>
                                       </div>
                                     </div>
@@ -1448,6 +1454,13 @@ function CalendarView() {
                     </Button>
                   </div>
 
+                  {selectedAvail.dayBk.map(booking => (
+                    <button key={booking._id} type="button" onClick={() => setSelectedBookingId(booking._id)}
+                      className="mb-2 flex w-full flex-wrap justify-between gap-2 rounded-lg border border-border p-3 text-left text-sm">
+                      <span>{utcToLocalParts(booking.startAt, facilityTz).time} – {utcToLocalParts(booking.endAt, facilityTz).time} · {booking.title}</span>
+                      <strong>{bookingStatusLabel(booking, nowMs)}</strong>
+                    </button>
+                  ))}
                   {getHolidayForDate(selectedDateStr) ? (() => {
                     const holiday = getHolidayForDate(selectedDateStr);
                     return (
@@ -1485,13 +1498,13 @@ function CalendarView() {
                         if (!activeResource || scheduleError || activeResource.status === "MAINTENANCE" || hour + bookingDuration > 20) return false;
                         const start = localToUtc(selectedDateStr, `${String(hour).padStart(2, "0")}:00`, facilityTz);
                         const end = localToUtc(selectedDateStr, `${String(hour + bookingDuration).padStart(2, "0")}:00`, facilityTz);
-                        return start.getTime() > nowMs && ![...timetables, ...bookings].some((entry) => new Date(entry.startAt) < end && new Date(entry.endAt) > start);
+                        return start.getTime() > nowMs && ![...timetables, ...bookings.filter(b => ["PENDING", "CONFIRMED", "CHECKED_IN"].includes(bookingStatusAt(b, nowMs)))].some((entry) => new Date(entry.startAt) < end && new Date(entry.endAt) > start);
                       };
                       const valid = selectedHour !== null && available(selectedHour);
                       return <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
                         <div className="rounded-xl border border-border bg-surface p-4">
                           <div className="flex justify-between"><h4 className="font-semibold">Choose your time</h4><span className="text-xs text-emerald-700 dark:text-emerald-400">{hours.filter(available).length} available</span></div>
-                          <div className="mt-3 grid grid-cols-3 gap-2">{[1, 2, 3].map((duration) => <button key={duration} type="button" onClick={() => { setBookingDuration(duration); setSelectedHour(null); }} className={cn("rounded-md border px-2 py-2 text-sm", bookingDuration === duration ? "border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200" : "border-border text-muted")}>{duration} {duration === 1 ? "hour" : "hours"}</button>)}</div>
+                          <div className="mt-3 grid grid-cols-2 gap-2">{[1, 2].map((duration) => <button key={duration} type="button" onClick={() => { setBookingDuration(duration); setSelectedHour(null); }} className={cn("rounded-md border px-2 py-2 text-sm", bookingDuration === duration ? "border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200" : "border-border text-muted")}>{duration} {duration === 1 ? "hour" : "hours"}</button>)}</div>
                           {[["Morning", 8, 12], ["Afternoon", 12, 16], ["Evening", 16, 20]].map(([label, from, to]) => <div key={label} className="mt-4"><p className="mb-2 text-sm font-medium text-muted">{label}</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{hours.filter((hour) => hour >= from && hour < to).map((hour) => {
                             const free = available(hour);
                             const selected = valid && hour >= selectedHour && hour < selectedHour + bookingDuration;

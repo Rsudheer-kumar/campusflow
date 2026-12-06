@@ -85,7 +85,7 @@ export default function ApprovalsPage() {
         if (!approveItem)
             return;
         if (isAdminOverride && approveComment.trim().length < 5) {
-            setApproveError("Admin overrides require a justification comment of at least 5 characters.");
+            setApproveError("HOD overrides require a justification comment of at least 5 characters.");
             return;
         }
         setIsApproving(true);
@@ -220,7 +220,7 @@ export default function ApprovalsPage() {
                         {item.resource.code}
                       </span>
                       <Badge variant="warning" dot>
-                        Step {item.currentStepOrder} of {item.totalSteps}: {item.currentApproverRole}
+                        Step {item.currentStepOrder} of {item.totalSteps}: {item.currentApproverRole === "ADMIN" ? "HOD" : item.currentApproverRole}
                       </Badge>
                       {hasDeadline && deadlineDate && (<span className={cn("text-xs px-2 py-0.5 rounded font-mono flex items-center gap-1", isOverdue
                             ? "bg-danger/10 text-danger border border-danger/30 font-bold"
@@ -292,7 +292,7 @@ export default function ApprovalsPage() {
           </div>)}
 
         {/* Approve Modal */}
-        <Modal open={!!approveItem} onClose={() => setApproveItem(null)} title={`Approve Reservation Step (${approveItem?.currentApproverRole})`} description={approveItem
+        <Modal open={!!approveItem} onClose={() => setApproveItem(null)} title={`Approve Reservation Step (${approveItem?.currentApproverRole === "ADMIN" ? "HOD" : approveItem?.currentApproverRole})`} description={approveItem
             ? `Step ${approveItem.currentStepOrder} of ${approveItem.totalSteps} for ${approveItem.resource.name}`
             : "Approve workflow step"}>
           <div className="space-y-4">
@@ -305,7 +305,7 @@ export default function ApprovalsPage() {
                 <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5"/>
                 <div>
                   <span className="font-semibold block">Administrative Override</span>
-                  You are approving as an administrator for role {approveItem?.currentApproverRole}.
+                  You are approving as HOD for role {approveItem?.currentApproverRole === "ADMIN" ? "HOD" : approveItem?.currentApproverRole}.
                   A justification comment of at least 5 characters is mandatory.
                 </div>
               </div>)}

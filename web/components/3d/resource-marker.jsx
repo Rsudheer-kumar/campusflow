@@ -3,7 +3,7 @@ import { useState, useEffect, memo } from "react";
 import { Html, Float } from "@react-three/drei";
 import * as THREE from "three";
 import { cn } from "@/lib/utils";
-import { useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 const statusColorMap = {
   fully_available: "#2563EB",
   partially_available: "#0284C7",
@@ -51,11 +51,11 @@ function getRingMaterial(color) {
     }
     return mat;
 }
-export const ResourceMarker = memo(function ResourceMarker({ buildingId, position, label, count, totalCount, availabilityKnown = false, status = "available", onClick, onSelect, selected = false, labelOffset = [0, 0.72, 0], }) {
+export const ResourceMarker = memo(function ResourceMarker({ buildingId, position, label, count, totalCount, restricted = false, availabilityKnown = false, status = "available", onClick, onSelect, selected = false, labelOffset = [0, 0.72, 0], }) {
     const [hovered, setHovered] = useState(false);
     const [isMounted, setIsMounted] = useState(false);
     const color = statusColorMap[status] || "#64748B";
-    const availabilityLabel = availabilityKnown && totalCount > 0 ? `${Math.round((count / totalCount) * 100)}% available` : "Availability unknown";
+    const availabilityLabel = restricted ? "Faculty and HOD only" : availabilityKnown && totalCount > 0 ? `${Math.round((count / totalCount) * 100)}% available` : "Availability unknown";
 
     const prefersReducedMotion = useReducedMotion();
     // Safely mount HTML overlay on animation frame to prevent React 19 concurrent unmount collision
@@ -112,18 +112,20 @@ export const ResourceMarker = memo(function ResourceMarker({ buildingId, positio
               <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-[#111C30]/95 px-2.5 py-1 font-sans shadow-xl">
                 <span className="h-1.5 w-1.5 rounded-full shadow-[0_0_6px_rgba(0,0,0,0.5)]" style={{ backgroundColor: color, boxShadow: `0 0 7px ${color}` }}/>
                 <span className="font-semibold text-white/95 text-[10px] sm:text-[11px] tracking-wide">{label}</span>
-                <span className="text-white/60 text-[10px] font-medium">({count})</span>
+                {!restricted && <span className="text-slate-200 text-[10px] font-medium">({count})</span>}
               </div>
 
               {/* Contextual tooltip content only visible when selected */}
-              {selected && (<div className="mt-1.5 w-max rounded-[var(--radius-md)] border border-border/80 bg-[#101A31] p-3.5 text-center shadow-2xl mx-auto cursor-default">
-                  <p className="text-[11px] uppercase tracking-widest text-muted-foreground font-semibold mb-1">
-                    Availability
+              <AnimatePresence>
+              {selected && (<motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: prefersReducedMotion ? 0 : 0.35 }} className="mt-1.5 w-max rounded-[var(--radius-md)] border border-white/30 bg-[#101A31]/95 backdrop-blur-md px-4 py-3 text-center shadow-2xl mx-auto cursor-default">
+                  <p className="mb-1 text-xs font-semibold tracking-wide text-white">
+                    {restricted ? "Faculty & HOD only" : "Availability"}
                   </p>
-                  <span className="block font-bold capitalize text-base" style={{ color }}>
-                    {availabilityLabel}
+                  <span className={cn("block text-base font-bold capitalize", restricted ? "text-[#ffd166]" : "text-[#8edaff]")}>
+                    {restricted ? "Restricted" : availabilityLabel}
                   </span>
-                </div>)}
+                </motion.div>)}
+              </AnimatePresence>
             </button>
           </Html>)}
       </Float>

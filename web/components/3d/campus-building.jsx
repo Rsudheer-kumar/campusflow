@@ -202,8 +202,8 @@ const BLENDER_MODEL_PATHS = {
   "bld-turing": "/models/tsc.glb",
   HEC: "/models/hec.glb",
   "bld-hopper": "/models/hec.glb",
-  IC: "/models/ic.glb",
-  "bld-innovation": "/models/ic.glb",
+  IC: "/models/ic-display.glb",
+  "bld-innovation": "/models/ic-display.glb",
   CCC: "/models/ccc.glb",
   "bld-central": "/models/ccc.glb",
 };
@@ -1019,10 +1019,3 @@ export const CampusBuilding = memo(function CampusBuilding({
   );
 });
 
-// Preload Blender models in client browser environment
-if (typeof window !== "undefined") {
-  useGLTF.preload("/models/tsc.glb");
-  useGLTF.preload("/models/hec.glb");
-  useGLTF.preload("/models/ic.glb");
-  useGLTF.preload("/models/ccc.glb");
-}

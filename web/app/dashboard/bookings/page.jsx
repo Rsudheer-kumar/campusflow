@@ -8,7 +8,7 @@ import { CheckInModal } from "@/components/bookings/check-in-modal";
 import { DoorPlaqueModal } from "@/components/bookings/door-plaque-modal";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { bookingStatusAt, completionLabel, useBookingClock } from "@/lib/booking-time";
+import { bookingStatusAt, bookingStatusLabel, completionLabel, useBookingClock } from "@/lib/booking-time";
 import { cn, resolveReservationTimezone } from "@/lib/utils";
 export default function BookingsPage() {
     const { user, isLoading: authLoading } = useAuth();
@@ -78,7 +78,7 @@ export default function BookingsPage() {
     }, [bookings, nowMs]);
 
     const activeBookings = useMemo(() => {
-        return bookings.filter((b) => (b.status === "CONFIRMED" || b.status === "PENDING" || b.status === "CHECKED_IN") && new Date(b.endAt).getTime() > nowMs);
+        return bookings.filter((b) => ["CONFIRMED", "PENDING", "CHECKED_IN"].includes(bookingStatusAt(b, nowMs)) && new Date(b.endAt).getTime() > nowMs);
     }, [bookings, nowMs]);
 
     const completedBookings = useMemo(() => {
@@ -180,8 +180,8 @@ export default function BookingsPage() {
                 }).format(eDate);
 
                 // Only allow cancellation and check-in for upcoming/active sessions
-                const isCancelable = (booking.status === "CONFIRMED" || booking.status === "PENDING") && !isPast;
-                const canCheckIn = booking.status === "CONFIRMED" && !isPast;
+                const isCancelable = (displayStatus === "CONFIRMED" || displayStatus === "PENDING") && !isPast;
+                const canCheckIn = displayStatus === "CONFIRMED" && !isPast;
                 const canCheckout = booking.status === "CHECKED_IN" && !isPast;
                 return (<Card key={booking._id} className="p-5 border-border hover:border-border/80 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 bg-surface/90">
                   <div className="space-y-2">
@@ -211,17 +211,17 @@ export default function BookingsPage() {
                             : displayStatus === "CANCELLED" || displayStatus === "REJECTED"
                                 ? "cancelled"
                                 : "warning"} dot>
-                        {displayStatus === "PENDING" && booking.currentStepOrder && booking.approvalChain?.length
-                        ? `PENDING (Step ${booking.currentStepOrder}/${booking.approvalChain.length}: ${booking.currentApproverRole || "APPROVAL"})`
+                        {displayStatus === "PENDING" && !isPast && booking.currentStepOrder && booking.approvalChain?.length
+                        ? `PENDING (Step ${booking.currentStepOrder}/${booking.approvalChain.length}: ${booking.currentApproverRole === "ADMIN" ? "HOD" : booking.currentApproverRole || "APPROVAL"})`
                         : displayStatus === "NO_SHOW" && booking.noShowPardoned
-                            ? "NO_SHOW (Pardoned)"
-                            : displayStatus}
+                            ? "Missed (Pardoned)"
+                            : bookingStatusLabel(booking, nowMs)}
                       </Badge>
                       {booking.status === "NO_SHOW" && booking.noShowPardoned && (<span className="text-[11px] text-emerald-400 flex items-center gap-1 font-medium">
                           <ShieldCheck className="h-3.5 w-3.5"/>
                           Strike Pardoned
                         </span>)}
-                      {booking.status === "PENDING" && booking.activeStepDeadline && (<span className="text-[11px] text-warning flex items-center gap-1 font-mono">
+                      {displayStatus === "PENDING" && !isPast && booking.activeStepDeadline && (<span className="text-[11px] text-warning flex items-center gap-1 font-mono">
                           <Clock className="h-3 w-3"/>
                           Due: {new Date(booking.activeStepDeadline).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>)}

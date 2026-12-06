@@ -102,7 +102,7 @@ export class AutoReleaseScheduler {
       status: ReservationStatus.CONFIRMED,
       checkInAt: null,
       startAt: {
-        $lt: graceCutoff,
+        $lte: graceCutoff,
         $gte: lookbackCutoff,
       },
     })
@@ -121,7 +121,7 @@ export class AutoReleaseScheduler {
           status: ReservationStatus.CONFIRMED,
           checkInAt: null,
           startAt: {
-            $lt: graceCutoff,
+            $lte: graceCutoff,
             $gte: lookbackCutoff,
           },
         },

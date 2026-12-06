@@ -90,7 +90,8 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
   const endAtMs = booking?.endAt ? new Date(booking.endAt).getTime() : 0;
   const earlyWindowMinutes = 15;
   const validFromMs = startAtMs - earlyWindowMinutes * 60000;
-  const isWithinWindow = nowMs >= validFromMs && nowMs <= endAtMs;
+  const checkInDeadlineMs = Math.min(endAtMs, startAtMs + (booking?.checkInGraceMinutes ?? 30) * 60000);
+  const isWithinWindow = nowMs >= validFromMs && nowMs < checkInDeadlineMs;
   const isEarly = nowMs < validFromMs;
   const minutesUntilOpen = isEarly ? Math.max(1, Math.ceil((validFromMs - nowMs) / 60000)) : 0;
 
@@ -103,7 +104,6 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
       try {
         const data = await api.bookings.getCheckInToken(booking._id, { allowEarly });
         setTokenData(data);
-        setScannedResourceId(data.resourceId || resourceCode);
       } catch (err) {
         setTokenError(
           err instanceof Error ? err.message : "Failed to generate ephemeral check-in token"
@@ -112,7 +112,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
         setIsLoadingToken(false);
       }
     },
-    [booking, resourceCode]
+    [booking]
   );
 
   // Initial load when modal opens
@@ -161,12 +161,13 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
     const expectedPlaque = `CAMPUSFLOW-DOOR:${resourceCode}:${resObj?._id || ""}`;
     if (clean !== expectedPlaque && clean !== resourceCode) {
       stopCamera();
+      setScannedResourceId("");
       setScannedFeedback(null);
       setCameraError(`Scan the door plaque for ${resourceCode}.`);
       return;
     }
     playBeep();
-    setScannedResourceId(resourceCode);
+    setScannedResourceId(clean);
     setScannedFeedback({
       code: resourceCode,
       raw: clean,
@@ -230,7 +231,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
     if (!activeToken) {
       try {
         setIsSubmitting(true);
-        const data = await api.bookings.getCheckInToken(booking._id, { allowEarly: true });
+        const data = await api.bookings.getCheckInToken(booking._id, { allowEarly: earlyTestMode });
         setTokenData(data);
         activeToken = data.token;
       } catch (err) {
@@ -243,14 +244,10 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      const facilityId = resObj?._id || tokenData?.resourceId || "";
-      const effectiveResourceId = facilityId || scannedResourceId.trim() || resourceCode;
-
       const res = await api.bookings.checkIn(booking._id, {
         token: activeToken,
-        resourceId: effectiveResourceId,
-        scannedCode: scannedResourceId.trim() || resourceCode,
-        allowEarly: true,
+        resourceId: scannedResourceId.trim(),
+        allowEarly: earlyTestMode,
       });
 
       playBeep();
@@ -394,10 +391,10 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
                 Access Granted • Door Unlocked
               </Badge>
               <h3 className="text-lg font-black text-foreground pt-1">
-                You Take This Room!
+                QR check-in verified
               </h3>
               <p className="text-xs text-muted">
-                Room successfully allocated at {new Date(successInfo.checkInAt).toLocaleTimeString()}
+                Verified at {new Date(successInfo.checkInAt).toLocaleTimeString()}. Scheduled class: {new Date(booking.startAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: booking.timezone })} – {new Date(booking.endAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: booking.timezone })}.
               </p>
             </div>
 
@@ -740,7 +737,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
                   variant="primary"
                   icon={<ShieldCheck className="h-4 w-4" />}
                   onClick={handleCheckInSubmit}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !scannedResourceId.trim() || nowMs >= checkInDeadlineMs}
                 >
                   {isSubmitting ? "Allocating Room..." : "Verify & Allocate Room"}
                 </Button>

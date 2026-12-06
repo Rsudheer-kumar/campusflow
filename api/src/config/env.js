@@ -205,7 +205,7 @@ export function parseEnv(environment = process.env) {
 
   const autoReleaseGraceMinutes = parseBoundedNumber(
     environment.AUTO_RELEASE_GRACE_MINUTES,
-    15,
+    30,
     'AUTO_RELEASE_GRACE_MINUTES',
     5,
     60

@@ -4,10 +4,13 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowRight, Box, Shield, Zap, Building2, Calendar, Users, Map, CheckCircle2 } from "lucide-react";
 import { LandingNavbar } from "@/components/landing/landing-navbar";
-import { LandingScene } from "@/components/landing/landing-scene";
+import dynamic from "next/dynamic";
+import { SceneViewport } from "@/components/3d/scene-viewport";
 import { ResourceCardsGrid } from "@/components/landing/resource-cards-grid";
 import { Button, Text3DFlip } from "@/components/ui";
 import { prewarmBackend } from "@/lib/api";
+
+const LandingScene = dynamic(() => import("@/components/landing/landing-scene"), { ssr: false });
 
 const fadeUp = {
     hidden: { opacity: 0, y: 24 },
@@ -54,7 +57,7 @@ const RESOURCE_FEATURES = [
     icon: <Users className="h-5 w-5 text-text-primary" />,
     title: "Role-based Access",
     tag: "Governance",
-    desc: "Granular permissions for students, faculty, and administrative staff ensuring resources are utilized correctly.",
+    desc: "Students, faculty, and HODs can find and reserve the resources available to their role.",
     linkText: "Manage Roles",
   },
   {
@@ -80,7 +83,7 @@ export default function LandingPage() {
           <section id="hero" className="relative h-[100dvh] w-full flex items-center justify-center overflow-hidden bg-bg-primary text-text-primary transition-colors duration-200">
             {/* 3D Background synchronized with active theme */}
             <div className="absolute inset-0 z-0 bg-bg-primary transition-colors duration-200">
-              <LandingScene />
+              <SceneViewport><LandingScene /></SceneViewport>
             </div>
 
             {/* Adaptive Theme Vignette: blends seamlessly into --bg-primary so hero typography stays razor-sharp */}

@@ -32,6 +32,8 @@ export function CampusScene({
   onSelectBuilding,
   selectedBuildingId,
   buildingAvailabilityMap = {},
+  buildings = VERIFIED_CAMPUS_BUILDINGS,
+  restrictedBuildingIds = [],
   dashboard = true,
 }) {
   const containerRef = useRef(null);
@@ -98,7 +100,7 @@ export function CampusScene({
             <CampusPaths isDark={isDark} dashboard={dashboard} />
 
             {/* Verified Campus Buildings */}
-            {VERIFIED_CAMPUS_BUILDINGS.map((b) => {
+            {buildings.map((b) => {
               const isSelected = selectedBuildingId === b.id;
               const avail = buildingAvailabilityMap[b.name];
               const visualState = avail?.summary?.buildingVisualState || "unavailable";
@@ -132,6 +134,7 @@ export function CampusScene({
                       ]}
                       label={b.name}
                       count={availableCount}
+                      restricted={restrictedBuildingIds.includes(b.id)}
                       totalCount={totalCount}
                       availabilityKnown={Boolean(avail?.summary) && (avail.summary.counts?.unknown ?? 0) === 0}
                       badgeText={badgeLabel}

@@ -1,32 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { cn } from "@/lib/utils";
 import { useIsDarkTheme } from "@/lib/use-theme";
 
 export function ThemeToggle({ className, id = "themeToggle" }) {
   const btnRef = useRef(null);
   const isDarkMode = useIsDarkTheme();
-
-  useEffect(() => {
-    const root = document.documentElement;
-    let saved = null;
-    try {
-      saved = localStorage.getItem("theme");
-    } catch {}
-    const startDark = saved
-      ? saved === "dark"
-      : window.matchMedia("(prefers-color-scheme: dark)").matches;
-    if (startDark) {
-      root.setAttribute("data-theme", "dark");
-      root.classList.add("dark");
-      root.classList.remove("light");
-    } else {
-      root.setAttribute("data-theme", "light");
-      root.classList.remove("dark");
-      root.classList.add("light");
-    }
-  }, []);
 
   const applyTheme = (goingDark) => {
     const root = document.documentElement;

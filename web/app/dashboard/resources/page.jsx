@@ -530,7 +530,7 @@ export default function ResourcesPage() {
               }
               description={
                 resources.length === 0
-                  ? "No campus resources have been configured yet. Contact your administrator."
+                  ? "No campus resources have been configured yet. Contact your HOD."
                   : "No campus resources matched your current search filters. Try clearing your query."
               }
             />

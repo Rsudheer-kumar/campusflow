@@ -44,7 +44,12 @@ function BookingModalContent({ open, onClose, resource, initialStartAt, initialE
     const [descriptionError, setDescriptionError] = useState(false);
     const [date, setDate] = useState(initial.date);
     const [startTime, setStartTime] = useState(initial.startTime);
-    const [endTime, setEndTime] = useState(initial.endTime);
+    const validEndHours = bookingEndHours.filter(option =>
+        startTime && [1, 2].includes(Number(option.value.slice(0, 2)) - Number(startTime.slice(0, 2)))
+    );
+    const [requestedEnd, setEndTime] = useState(initial.endTime);
+    const endTime = validEndHours.some(option => option.value === requestedEnd)
+        ? requestedEnd : validEndHours[0]?.value || "";
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [conflictError, setConflictError] = useState(null);
     const [holidaysList, setHolidaysList] = useState([]);
@@ -293,7 +298,7 @@ function BookingModalContent({ open, onClose, resource, initialStartAt, initialE
 
             <Select label={`Start hour (${tzLabel})`} required placeholder="Select hour" options={bookingStartHours} value={startTime} onChange={(e) => setStartTime(e.target.value)}/>
 
-            <Select label={`End hour (${tzLabel})`} required placeholder="Select hour" options={bookingEndHours} value={endTime} onChange={(e) => setEndTime(e.target.value)}/>
+            <Select label={`End hour (${tzLabel})`} required placeholder="Select hour" options={validEndHours} value={endTime} onChange={(e) => setEndTime(e.target.value)}/>
           </div>
 
           {/* Description */}

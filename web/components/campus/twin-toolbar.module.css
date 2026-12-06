@@ -17,7 +17,7 @@
   color-scheme: light;
   container-type: inline-size;
 }
-.toolbar[data-dark="true"] {
+:global(html[data-theme="dark"]) .toolbar {
   --surface: #111827;
   --bar: #0f172a;
   --control: #1e293b;

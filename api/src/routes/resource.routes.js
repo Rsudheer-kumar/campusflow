@@ -45,6 +45,7 @@ router.post(
 // Retrieve individual resource by ID
 router.get(
   '/:id',
+  optionalAuthenticate,
   validateRequest({ params: validateMongoId('id') }),
   ResourceController.getResourceById
 );

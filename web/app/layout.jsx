@@ -34,6 +34,16 @@ export default function RootLayout({ children, }) {
     return (
       <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth" className={`${geistSans.variable} ${geistMono.variable} ${cormorant.variable} ${charm.variable} h-full antialiased`}>
         <head>
+          <script dangerouslySetInnerHTML={{ __html: `(() => {
+            let theme;
+            try { theme = localStorage.getItem("theme"); } catch {}
+            if (theme !== "light" && theme !== "dark") {
+              theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+            }
+            const root = document.documentElement;
+            root.dataset.theme = theme;
+            root.classList.add(theme);
+          })();` }} />
           <link rel="preconnect" href="https://fonts.googleapis.com" />
           <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
           <link href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&display=swap" rel="stylesheet" />

@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
+import { SceneViewport } from "@/components/3d/scene-viewport";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -41,6 +43,8 @@ export function CampusWorkspace({
   className = "",
 }) {
   const { user } = useAuth();
+  const canSeeBlockD = user?.roles?.some((r) => ["FACULTY", "ADMIN", "DEPARTMENT_HEAD"].includes(r)) || false;
+  const visibleBuildings = useMemo(() => VERIFIED_CAMPUS_BUILDINGS.filter((b) => canSeeBlockD || b.block !== "BLOCK_D"), [canSeeBlockD]);
   const isStudent = Boolean(
     user?.roles?.includes("STUDENT") &&
       !user?.roles?.some((r) =>
@@ -48,6 +52,13 @@ export function CampusWorkspace({
       )
   );
   const [selectedBuildingId, setSelectedBuildingId] = useState("bld-turing");
+  const [restrictedNotice, setRestrictedNotice] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
+  useEffect(() => {
+    if (!restrictedNotice) return;
+    const timer = setTimeout(() => setRestrictedNotice(false), 3000);
+    return () => clearTimeout(timer);
+  }, [restrictedNotice]);
   const timezone = process.env.NEXT_PUBLIC_DEFAULT_TIMEZONE || "Asia/Kolkata";
   const [selectedDate, setSelectedDate] = useState(() => utcToLocalParts(new Date(), timezone).date);
   const [startTime, setStartTime] = useState(() => {
@@ -86,7 +97,7 @@ export function CampusWorkspace({
     if (!queryInterval.isValid) return;
 
     const request = ++availabilityRequest.current;
-    const cacheKey = `${user?._id || user?.id || "anonymous"}:${queryInterval.startAt}:${queryInterval.endAt}`;
+    const cacheKey = `${user?._id || user?.id || "anonymous"}:${canSeeBlockD}:${queryInterval.startAt}:${queryInterval.endAt}`;
     const cached = availabilityCache.get(cacheKey);
     if (cached && Date.now() - cached.time < 30000) {
       setAvailabilityMap(cached.map);
@@ -101,7 +112,7 @@ export function CampusWorkspace({
 
     try {
       const results = await Promise.allSettled(
-        VERIFIED_CAMPUS_BUILDINGS.map(async (b) => {
+        visibleBuildings.map(async (b) => {
           const result = await api.bookings.getBuildingAvailability({
             building: b.name,
             startAt: queryInterval.startAt,
@@ -128,7 +139,7 @@ export function CampusWorkspace({
       let totalFacilitiesCount = 0;
 
       results.forEach((res, index) => {
-        const b = VERIFIED_CAMPUS_BUILDINGS[index];
+        const b = visibleBuildings[index];
         const payload = res.status === "fulfilled" ? (res.value?.data || res.value) : null;
         if (payload?.summary) {
           const data = payload;
@@ -205,7 +216,7 @@ export function CampusWorkspace({
         onLoadingChange?.(false);
       }
     }
-  }, [queryInterval, onMetricsUpdate, onLoadingChange, user?._id, user?.id]);
+  }, [queryInterval, onMetricsUpdate, onLoadingChange, user?._id, user?.id, visibleBuildings, canSeeBlockD]);
 
   useEffect(() => {
     let ignore = false;
@@ -326,19 +337,38 @@ export function CampusWorkspace({
           </div>
         )}
 
+        <AnimatePresence>
+        {restrictedNotice && !isStudent && (
+          <motion.div role="status" initial={{ opacity: 0, y: prefersReducedMotion ? 0 : -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: prefersReducedMotion ? 0 : -8 }} transition={{ duration: prefersReducedMotion ? 0 : 0.65, ease: "easeOut" }} className="fixed right-4 top-24 z-50 flex max-w-sm items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-50/80 px-4 py-3 text-sm text-amber-950 shadow-xl backdrop-blur-xl dark:border-amber-300/25 dark:bg-zinc-900/80 dark:text-amber-100">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <span><strong className="font-semibold">Faculty and HOD access</strong><br />Block D rooms are reserved for faculty and HODs.</span>
+            <button type="button" onClick={() => setRestrictedNotice(false)} aria-label="Dismiss notice" className="ml-1 shrink-0 rounded text-lg leading-none text-amber-800 hover:text-amber-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:text-amber-300 dark:hover:text-amber-100">&times;</button>
+          </motion.div>
+        )}
+        </AnimatePresence>
+
         {/* Viewport / 2D Matrix */}
         {viewMode === "3d" ? (
           <>
             <div className="relative h-[380px] sm:h-[420px] lg:h-[460px] w-full bg-[var(--dash-canvas)] transition-colors duration-200">
+              <SceneViewport>
               <CampusScene
                 dashboard
-                selectedBuildingId={selectedBuildingId}
+                selectedBuildingId={restrictedNotice && isStudent ? "bld-innovation" : selectedBuildingId}
                 onSelectBuilding={(id) => {
+                  if (id === "bld-innovation" && !canSeeBlockD) {
+                    setRestrictedNotice(true);
+                    return;
+                  }
+                  setRestrictedNotice(false);
                   if (id) setSelectedBuildingId(id);
                   setSelectedFloor("ALL");
                 }}
                 buildingAvailabilityMap={sceneAvailabilityMap}
+                buildings={VERIFIED_CAMPUS_BUILDINGS}
+                restrictedBuildingIds={canSeeBlockD ? [] : ["bld-innovation"]}
               />
+              </SceneViewport>
             </div>
 
             {/* Building Selector Tabs Horizontal Pill Bar */}
@@ -365,6 +395,11 @@ export function CampusWorkspace({
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => {
+                        if (b.block === "BLOCK_D" && !canSeeBlockD) {
+                          setRestrictedNotice(true);
+                          return;
+                        }
+                        setRestrictedNotice(false);
                         setSelectedBuildingId(b.id);
                         setSelectedFloor("ALL");
                       }}
@@ -388,7 +423,7 @@ export function CampusWorkspace({
                             : "bg-[var(--dash-card-subtle)] text-[var(--dash-text-meta)] border-transparent"
                         }`}
                       >
-                        {b.code}
+                        {b.block === "BLOCK_D" && !canSeeBlockD ? "Faculty & HOD only" : b.code}
                         {bAvail ? ` · ${openCount}/${totalRes}` : ""}
                       </span>
                     </button>
@@ -420,7 +455,7 @@ export function CampusWorkspace({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--dash-border)]">
-                {VERIFIED_CAMPUS_BUILDINGS.flatMap((b) => {
+                {visibleBuildings.flatMap((b) => {
                   const bAvail = availabilityMap[b.name];
                   const bPalette = getBuildingArchitecturalPalette(b.code);
                   let resources =

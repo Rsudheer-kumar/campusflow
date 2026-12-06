@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { Modal } from "@/components/ui/modal";
 import { Badge } from "@/components/ui/badge";
-import { bookingStatusAt, completionLabel } from "@/lib/booking-time";
+import { bookingStatusAt, bookingStatusLabel } from "@/lib/booking-time";
 import { Button } from "@/components/ui/button";
 import { Building2, Calendar, Clock, User, ShieldAlert, ShieldCheck, Timer, AlertCircle, QrCode, LogOut, DoorClosed } from "lucide-react";
 function formatDuration(diffMs) {
@@ -110,10 +110,10 @@ export function BookingDetailModal({ open, onClose, booking, resource, canManage
         ? "available"
         : booking.status === "PENDING"
             ? "occupied"
-            : booking.status === "CANCELLED" || booking.status === "REJECTED" || booking.status === "NO_SHOW"
+            : booking.status === "CANCELLED" || booking.status === "REJECTED" || displayStatus === "NO_SHOW"
                 ? "danger"
                 : "neutral";
-    return (<Modal open={open} onClose={onClose} title={booking.title || "Facility Reservation"} description="Existing confirmed or pending resource reservation." size="lg">
+    return (<Modal open={open} onClose={onClose} title={booking.title || "Facility Reservation"} description="Reservation details and attendance." size="lg">
       <div className="space-y-5">
         {/* Status & Live Countdown Banner */}
         <div className={`p-4 rounded-[var(--radius-md)] border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${countdownInfo.timeState === "IN_PROGRESS"
@@ -122,15 +122,13 @@ export function BookingDetailModal({ open, onClose, booking, resource, canManage
                 ? "bg-primary/10 border-primary/30 text-foreground"
                 : "bg-surface-2/60 border-border text-muted"}`}>
           <div className="flex items-center gap-2.5">
-            <Badge variant={statusVariant} dot={countdownInfo.timeState === "IN_PROGRESS"}>
-              {displayStatus}
+            <Badge variant={statusVariant} dot={displayStatus === "CHECKED_IN"}>
+              {bookingStatusLabel(booking, Date.now())}
             </Badge>
             <span className="text-xs font-semibold tracking-wide uppercase opacity-80">
-              {displayStatus === "COMPLETED" ? completionLabel(booking) : countdownInfo.timeState === "IN_PROGRESS"
-            ? "Active Now"
-            : countdownInfo.timeState === "UPCOMING"
-                ? "Upcoming Session"
-                : "Completed Session"}
+              {displayStatus === "CHECKED_IN" ? "Check-in verified"
+                : displayStatus === "NO_SHOW" ? "No check-in recorded"
+                : displayStatus === "CONFIRMED" ? "Awaiting check-in" : ""}
             </span>
           </div>
 
@@ -270,7 +268,7 @@ export function BookingDetailModal({ open, onClose, booking, resource, canManage
               <div className="flex items-center justify-between">
                 <span className="text-muted">Current Approver Role:</span>
                 <span className="font-mono font-semibold text-foreground">
-                  {booking.currentApproverRole || "None (Fully Actioned)"}
+                  {booking.currentApproverRole === "ADMIN" ? "HOD" : booking.currentApproverRole || "None (Fully Actioned)"}
                 </span>
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
@@ -318,7 +316,7 @@ export function BookingDetailModal({ open, onClose, booking, resource, canManage
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <div className="flex flex-wrap gap-2">
-            {canAccessRoom && booking.status === "CONFIRMED" && (<>
+            {canAccessRoom && displayStatus === "CONFIRMED" && (<>
               <Button variant="primary" size="sm" icon={<QrCode className="h-4 w-4"/>} onClick={() => openRoomAction(onOpenCheckIn)}>Check In</Button>
               {resObj && <Button variant="outline" size="sm" icon={<DoorClosed className="h-4 w-4"/>} onClick={() => openRoomAction(onOpenPlaque)}>Door Plaque</Button>}
             </>)}

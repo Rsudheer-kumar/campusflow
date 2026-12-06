@@ -4,7 +4,6 @@ import { useId } from "react";
 import { Inter } from "next/font/google";
 import { Box, Calendar, ChevronDown, Clock, Grid2X2, MapPin, RefreshCw } from "lucide-react";
 import { bookingStartHours } from "@/lib/booking-hours";
-import { useIsDarkTheme } from "@/lib/use-theme";
 import styles from "./twin-toolbar.module.css";
 
 const inter = Inter({
@@ -29,13 +28,12 @@ export function TwinToolbar({
   loading, view, onDate, onStart, onDuration, onRefresh, onView,
 }) {
   const id = useId();
-  const dark = useIsDarkTheme();
   const hours = minutes / 60;
   const dateText = date ? dateFormat.format(new Date(`${date}T00:00:00Z`)) : "Select date";
   const status = loading ? "Checking availability" : confirmed ? "Availability confirmed" : "Availability unconfirmed";
 
   return (
-    <section className={`${styles.toolbar} ${inter.variable}`} data-dark={dark} aria-labelledby={id}>
+    <section className={`${styles.toolbar} ${inter.variable}`} aria-labelledby={id}>
       <header className={styles.header}>
         <div className={styles.cube}><Box size={25} strokeWidth={1.5} /></div>
         <div>
@@ -68,7 +66,7 @@ export function TwinToolbar({
         <div className={styles.field} role="group" aria-labelledby={id + "-duration"}>
           <span id={id + "-duration"}>Duration</span>
           <div className={styles.durations}>
-            {[1, 2, 3].map(length => (
+            {[1, 2].map(length => (
               <button key={length} type="button" aria-pressed={hours === length}
                 disabled={Number(start.slice(0, 2)) + length > 20}
                 onClick={() => onDuration(length * 60)}>

@@ -118,7 +118,7 @@ export default function AnalyticsPage() {
               Administrative Access Required
             </h2>
             <p className="text-sm text-muted max-w-md mx-auto mb-6">
-              CampusFlow analytics dashboards are restricted to Department Heads, Facility Managers, and System Administrators.
+              HODs and facility managers can view CampusFlow analytics.
             </p>
             <Link href="/dashboard">
               <Button variant="secondary" size="sm">

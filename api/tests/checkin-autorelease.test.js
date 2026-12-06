@@ -24,6 +24,12 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
     let server;
     let baseUrl;
     const TEST_PREFIX = 'TEST_C33_';
+    function nextMondaySlot(now, hour) {
+        const futureStart = new Date(now);
+        futureStart.setUTCDate(now.getUTCDate() + ((8 - now.getUTCDay()) % 7 || 7));
+        futureStart.setUTCHours(hour, 0, 0, 0);
+        return { futureStart, futureEnd: new Date(futureStart.getTime() + 60 * 60 * 1000) };
+    }
     let testResourceType;
     let testResource1;
     let testResource2;
@@ -267,13 +273,13 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
             const body = await res.json();
             assert.strictEqual(body.error?.code, 'CHECKIN_WINDOW_NOT_OPEN');
         });
-        it('rejects token generation when grace window has expired (now > startAt + 15m)', async () => {
+        it('rejects token generation when grace window has expired (now >= startAt + grace)', async () => {
             const now = new Date();
             const reservation = await Reservation.create({
                 title: `${TEST_PREFIX}Token Grace Expired`,
                 resource: testResource1._id,
                 user: ownerUser._id,
-                startAt: new Date(now.getTime() - 20 * 60 * 1000), // 20m in past
+                startAt: new Date(now.getTime() - (env.AUTO_RELEASE_GRACE_MINUTES + 1) * 60 * 1000), // past grace
                 endAt: new Date(now.getTime() + 40 * 60 * 1000),
                 timezone: 'UTC',
                 status: ReservationStatus.CONFIRMED,
@@ -393,6 +399,50 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
             assert.strictEqual(updated?.status, ReservationStatus.CHECKED_IN);
             assert.strictEqual(updated?.checkInMethod, 'QR_SCAN');
             assert.ok(updated?.checkInTokenUsedAt);
+        });
+        it('shows a scanned class and its scheduled end on the shared calendar for all three roles', async () => {
+            const { bookingStatusLabel } = await import('../../web/lib/booking-time.js');
+            const now = Date.now();
+            const reservation = await Reservation.create({
+                title: `${TEST_PREFIX}Shared calendar class`,
+                resource: testResource1._id,
+                user: ownerUser._id,
+                startAt: new Date(now - 60_000),
+                endAt: new Date(now + 59 * 60_000),
+                timezone: 'UTC',
+                status: ReservationStatus.CONFIRMED,
+            });
+            const faculty = await User.create({
+                name: 'Test faculty',
+                email: `${TEST_PREFIX}faculty@univ.edu`,
+                roles: [UserRole.FACULTY],
+                department: 'Computer Science',
+                isActive: true,
+            });
+            const facultyToken = signAccessToken({
+                sub: String(faculty._id), email: faculty.email, roles: faculty.roles, isActive: true, tokenVersion: 0,
+            });
+            const url = `${baseUrl}/api/bookings/${reservation._id}`;
+            const headers = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' };
+            const tokenResponse = await fetch(`${url}/check-in-token`, { method: 'POST', headers });
+            const { data: { token } } = await tokenResponse.json();
+            const scan = await fetch(`${url}/check-in`, {
+                method: 'POST', headers,
+                body: JSON.stringify({ token, resourceId: `CAMPUSFLOW-DOOR:${testResource1.code}:${testResource1._id}` }),
+            });
+            assert.equal(scan.status, 200);
+            for (const viewer of [otherToken, facultyToken, adminToken]) {
+                const response = await fetch(`${baseUrl}/api/bookings?resourceId=${testResource1._id}&limit=100`, {
+                    headers: { Authorization: `Bearer ${viewer}` },
+                });
+                assert.equal(response.status, 200);
+                const { data: { items } } = await response.json();
+                const entry = items.find((item) => item._id === String(reservation._id));
+                assert.ok(entry);
+                assert.equal(bookingStatusLabel(entry, now), 'Class in progress');
+                assert.equal(bookingStatusLabel(entry, reservation.endAt.getTime()), 'Completed');
+                if (viewer === otherToken) assert.equal(entry.user, null);
+            }
         });
         it('enforces check 1: anti-enumeration 404 for non-owner caller', async () => {
             const now = new Date();
@@ -530,7 +580,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 title: `${TEST_PREFIX}Check5 Post-Grace`,
                 resource: testResource1._id,
                 user: ownerUser._id,
-                startAt: new Date(now.getTime() - 20 * 60 * 1000), // 20m in past (> 15m grace)
+                startAt: new Date(now.getTime() - (env.AUTO_RELEASE_GRACE_MINUTES + 1) * 60 * 1000), // past grace
                 endAt: new Date(now.getTime() + 40 * 60 * 1000),
                 timezone: 'UTC',
                 status: ReservationStatus.CONFIRMED,
@@ -705,13 +755,13 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
      * 3. ADMIN MANUAL CHECK-IN TESTS
      * ───────────────────────────────────────────────────────────── */
     describe('Admin Manual Check-In (POST /api/bookings/:id/manual-check-in)', () => {
-        it('allows ADMIN to manually check in booking past grace period up to endAt', async () => {
+        it('allows ADMIN to verify attendance within the grace period', async () => {
             const now = new Date();
             const reservation = await Reservation.create({
                 title: `${TEST_PREFIX}Manual CheckIn Admin`,
                 resource: testResource1._id,
                 user: ownerUser._id,
-                startAt: new Date(now.getTime() - 30 * 60 * 1000), // 30m in past (well past 15m grace)
+                startAt: new Date(now.getTime() - 20 * 60 * 1000), // inside the 30-minute grace period
                 endAt: new Date(now.getTime() + 30 * 60 * 1000), // Still before endAt
                 timezone: 'UTC',
                 status: ReservationStatus.CONFIRMED,
@@ -896,7 +946,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
     describe('Autonomous Auto-Release Scheduler (AutoReleaseScheduler)', () => {
         it('releases past-grace CONFIRMED bookings to NO_SHOW and restores capacity', async () => {
             const now = new Date();
-            // startAt was 30 minutes ago (well past 15m grace)
+            // Unscanned at the grace deadline
             const startAt = new Date(now.getTime() - 30 * 60 * 1000);
             const endAt = new Date(now.getTime() + 30 * 60 * 1000);
             const reservation = await Reservation.create({
@@ -1023,8 +1073,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 });
             }
             // Attempt to create a new reservation as strikeUser
-            const futureStart = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000);
-            const futureEnd = new Date(now.getTime() + (2 * 24 + 1) * 60 * 60 * 1000);
+            const { futureStart, futureEnd } = nextMondaySlot(now, 5);
             await assert.rejects(async () => {
                 await ReservationService.createReservation({
                     resourceId: testResource1._id.toString(),
@@ -1070,8 +1119,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 status: ReservationStatus.NO_SHOW,
             });
             // User has only 1 strike in 30 days (< 3 threshold), booking must succeed
-            const futureStart = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
-            const futureEnd = new Date(now.getTime() + (3 * 24 + 1) * 60 * 60 * 1000);
+            const { futureStart, futureEnd } = nextMondaySlot(now, 6);
             const created = await ReservationService.createReservation({
                 resourceId: testResource2._id.toString(),
                 userId: oldStrikeUser._id.toString(),
@@ -1146,8 +1194,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
             const rePardonBody = await rePardonRes.json();
             assert.strictEqual(rePardonBody.error?.code, 'ALREADY_PARDONED');
             // Now user only has 2 active strikes (< 3 threshold), booking creation must succeed!
-            const futureStart = new Date(now.getTime() + 4 * 24 * 60 * 60 * 1000);
-            const futureEnd = new Date(now.getTime() + (4 * 24 + 1) * 60 * 60 * 1000);
+            const { futureStart, futureEnd } = nextMondaySlot(now, 7);
             const created = await ReservationService.createReservation({
                 resourceId: testResource2._id.toString(),
                 userId: pardonUser._id.toString(),
@@ -1190,8 +1237,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 department: 'Computer Science',
                 isActive: true,
             });
-            const futureStart = new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000);
-            const futureEnd = new Date(now.getTime() + (5 * 24 + 1) * 60 * 60 * 1000);
+            const { futureStart, futureEnd } = nextMondaySlot(now, 8);
             const created = await ReservationService.createReservation({
                 resourceId: testResource2._id.toString(),
                 userId: cleanUser._id.toString(),
@@ -1201,7 +1247,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 timezone: 'UTC',
             });
             assert.ok(created._id);
-            assert.strictEqual(created.status, ReservationStatus.CONFIRMED);
+            assert.strictEqual(created.status, ReservationStatus.PENDING);
         });
         it('allows booking creation when user has 1 no-show strike', async () => {
             const now = new Date();
@@ -1221,8 +1267,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 timezone: 'UTC',
                 status: ReservationStatus.NO_SHOW,
             });
-            const futureStart = new Date(now.getTime() + 6 * 24 * 60 * 60 * 1000);
-            const futureEnd = new Date(now.getTime() + (6 * 24 + 1) * 60 * 60 * 1000);
+            const { futureStart, futureEnd } = nextMondaySlot(now, 9);
             const created = await ReservationService.createReservation({
                 resourceId: testResource2._id.toString(),
                 userId: oneStrikeUser._id.toString(),
@@ -1232,7 +1277,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 timezone: 'UTC',
             });
             assert.ok(created._id);
-            assert.strictEqual(created.status, ReservationStatus.CONFIRMED);
+            assert.strictEqual(created.status, ReservationStatus.PENDING);
         });
         it('allows booking creation when user has 2 no-show strikes (under 3-strike threshold)', async () => {
             const now = new Date();
@@ -1254,8 +1299,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                     status: ReservationStatus.NO_SHOW,
                 });
             }
-            const futureStart = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-            const futureEnd = new Date(now.getTime() + (7 * 24 + 1) * 60 * 60 * 1000);
+            const { futureStart, futureEnd } = nextMondaySlot(now, 10);
             const created = await ReservationService.createReservation({
                 resourceId: testResource2._id.toString(),
                 userId: twoStrikeUser._id.toString(),
@@ -1265,7 +1309,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 timezone: 'UTC',
             });
             assert.ok(created._id);
-            assert.strictEqual(created.status, ReservationStatus.CONFIRMED);
+            assert.strictEqual(created.status, ReservationStatus.PENDING);
         });
         it('does not count another user NO_SHOW reservations towards the strike threshold', async () => {
             const now = new Date();
@@ -1296,8 +1340,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 });
             }
             // User B only has 0 strikes and should book freely
-            const futureStart = new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000);
-            const futureEnd = new Date(now.getTime() + (8 * 24 + 1) * 60 * 60 * 1000);
+            const { futureStart, futureEnd } = nextMondaySlot(now, 11);
             const created = await ReservationService.createReservation({
                 resourceId: testResource2._id.toString(),
                 userId: userB._id.toString(),
@@ -1307,7 +1350,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 timezone: 'UTC',
             });
             assert.ok(created._id);
-            assert.strictEqual(created.status, ReservationStatus.CONFIRMED);
+            assert.strictEqual(created.status, ReservationStatus.PENDING);
         });
         it('does not count CHECKED_IN or COMPLETED reservations as strikes towards the threshold', async () => {
             const now = new Date();
@@ -1330,8 +1373,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                     status: ReservationStatus.CHECKED_IN,
                 });
             }
-            const futureStart = new Date(now.getTime() + 9 * 24 * 60 * 60 * 1000);
-            const futureEnd = new Date(now.getTime() + (9 * 24 + 1) * 60 * 60 * 1000);
+            const { futureStart, futureEnd } = nextMondaySlot(now, 12);
             const created = await ReservationService.createReservation({
                 resourceId: testResource2._id.toString(),
                 userId: activeUser._id.toString(),
@@ -1341,7 +1383,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 timezone: 'UTC',
             });
             assert.ok(created._id);
-            assert.strictEqual(created.status, ReservationStatus.CONFIRMED);
+            assert.strictEqual(created.status, ReservationStatus.PENDING);
         });
         it('allows booking creation when 14-day suspension has expired despite 3 strikes in 30-day window', async () => {
             const now = new Date();
@@ -1369,8 +1411,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 });
             }
             // User has 3 strikes within 30 days, but latest was 16 days ago (suspension expired 2 days ago)
-            const futureStart = new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000);
-            const futureEnd = new Date(now.getTime() + (10 * 24 + 1) * 60 * 60 * 1000);
+            const { futureStart, futureEnd } = nextMondaySlot(now, 13);
             const created = await ReservationService.createReservation({
                 resourceId: testResource2._id.toString(),
                 userId: expiredSuspensionUser._id.toString(),
@@ -1380,7 +1421,7 @@ describe('CampusFlow Phase 3.3: Check-In & Auto-Release Integration Tests', () =
                 timezone: 'UTC',
             });
             assert.ok(created._id);
-            assert.strictEqual(created.status, ReservationStatus.CONFIRMED);
+            assert.strictEqual(created.status, ReservationStatus.PENDING);
         });
     });
 });

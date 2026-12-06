@@ -382,7 +382,7 @@ async function seedDatabase() {
         roomCategory: 'SEMINAR_ROOM',
         isMeetingEligible: true,
         equipment: ['Hybrid Videoconferencing', 'Wireless Mic Array'],
-        allowedRoles: ['STUDENT', 'FACULTY', 'DEPARTMENT_HEAD', 'ADMIN'],
+        allowedRoles: ['FACULTY', 'DEPARTMENT_HEAD', 'ADMIN'],
         location: {
           building: 'Block D - Innovation Center',
           floor: '2',
