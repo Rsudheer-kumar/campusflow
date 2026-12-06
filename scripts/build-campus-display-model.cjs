@@ -1,8 +1,8 @@
 // Generate the small-screen campus model while preserving geometry and materials.
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const models = path.resolve(__dirname, "../web/public/models");
-const sharp = require(require.resolve("sharp", { paths: [path.resolve(__dirname, "../web")] }));
+const models = path.resolve(__dirname, "../frontend/public/models");
+const sharp = require(require.resolve("sharp", { paths: [path.resolve(__dirname, "../frontend")] }));
 
 async function build() {
   const input = await fs.readFile(path.join(models, "ic.glb"));

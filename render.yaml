@@ -2,7 +2,7 @@ services:
   - type: web
     name: campusflow-api
     runtime: node
-    rootDir: api
+    rootDir: backend
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/health
@@ -23,7 +23,7 @@ services:
   - type: web
     name: campusflow-web
     runtime: node
-    rootDir: web
+    rootDir: frontend
     buildCommand: npm ci && npm run build
     startCommand: npm start
     envVars:

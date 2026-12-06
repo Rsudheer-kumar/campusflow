@@ -19,7 +19,7 @@ Generates the complete 3D digital twin of CampusFlow in ONE unified file:
 
 Outputs:
 - models/blend/campus_full.blend (Complete editable Blender 3D scene)
-- web/public/models/campus_full.glb (Optimized unified glTF asset for WebGL)
+- frontend/public/models/campus_full.glb (Optimized unified glTF asset for WebGL)
 """
 
 import bpy
@@ -815,7 +815,7 @@ def build_full_campus(output_dir, blend_dir):
     - Full Ground terrain, lawn islands, and paved roads/paths
     - Stylized campus trees and glowing lighting bollards
     - Architectural studio lighting setup & camera
-    And exports models/blend/campus_full.blend and web/public/models/campus_full.glb.
+    And exports models/blend/campus_full.blend and frontend/public/models/campus_full.glb.
     """
     clear_scene()
 
@@ -902,10 +902,10 @@ def main():
     except (NameError, TypeError):
         root_dir = r"C:\Users\subba\OneDrive\Desktop\campusflow-main"
 
-    if not os.path.exists(root_dir) or not os.path.exists(os.path.join(root_dir, "web")):
+    if not os.path.exists(root_dir) or not os.path.exists(os.path.join(root_dir, "frontend")):
         root_dir = r"C:\Users\subba\OneDrive\Desktop\campusflow-main"
 
-    output_dir = os.path.join(root_dir, "web", "public", "models")
+    output_dir = os.path.join(root_dir, "frontend", "public", "models")
     blend_dir = os.path.join(root_dir, "models", "blend")
 
     print(f"Executing CampusFlow Unified Campus Generation...")

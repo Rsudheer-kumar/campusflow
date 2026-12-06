@@ -9,7 +9,7 @@ Generates premium architectural 3D models for the 4 verified campus buildings:
 3. IC  - Innovation Center (Cantilevered Contemporary Conference & Collaboration Hub)
 4. CCC - Central Campus Center (Aerodynamic Curved Barrel-Vault Hall matching Reference Target)
 
-Exports optimized glTF/GLB models to web/public/models/ and archives source .blend files.
+Exports optimized glTF/GLB models to frontend/public/models/ and archives source .blend files.
 """
 
 import bpy
@@ -677,10 +677,10 @@ def main():
         # Fallback when executed inside Blender GUI Text Editor
         root_dir = r"C:\Users\subba\OneDrive\Desktop\campusflow-main"
 
-    if not os.path.exists(root_dir) or not os.path.exists(os.path.join(root_dir, "web")):
+    if not os.path.exists(root_dir) or not os.path.exists(os.path.join(root_dir, "frontend")):
         root_dir = r"C:\Users\subba\OneDrive\Desktop\campusflow-main"
 
-    output_dir = os.path.join(root_dir, "web", "public", "models")
+    output_dir = os.path.join(root_dir, "frontend", "public", "models")
     blend_dir = os.path.join(root_dir, "models", "blend")
 
     print(f"Starting Blender Architectural Asset Generation...")

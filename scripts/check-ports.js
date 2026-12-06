@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const API_ENV_PATH = path.join(PROJECT_ROOT, 'api', '.env');
+const API_ENV_PATH = path.join(PROJECT_ROOT, 'backend', '.env');
 const ROOT_ENV_PATH = path.join(PROJECT_ROOT, '.env');
 const MONGODB_STARTUP_LOCK = path.join(os.tmpdir(), 'campusflow-mongodb-autostart.lock');
 
@@ -133,8 +133,8 @@ async function checkMongoTcpReachable(host, port) {
 
 function ensureDependencies() {
   const dirs = [
-    { name: 'api', path: path.join(PROJECT_ROOT, 'api') },
-    { name: 'web', path: path.join(PROJECT_ROOT, 'web') },
+    { name: 'backend', path: path.join(PROJECT_ROOT, 'backend') },
+    { name: 'frontend', path: path.join(PROJECT_ROOT, 'frontend') },
   ];
   for (const dir of dirs) {
     const pkg = path.join(dir.path, 'package.json');
@@ -316,13 +316,13 @@ async function ensureMongoReady(config) {
   if (!fs.existsSync(startup.executable)) {
     throw new Error(
       `MongoDB executable was not found: ${startup.executable}\n` +
-      `Set MONGOD_PATH in api/.env to your local mongod.exe installation path.`
+      `Set MONGOD_PATH in backend/.env to your local mongod.exe installation path.`
     );
   }
   if (!fs.existsSync(startup.config)) {
     throw new Error(
       `MongoDB configuration file was not found: ${startup.config}\n` +
-      `Set MONGODB_CONFIG_PATH in api/.env to your local mongod.conf path.`
+      `Set MONGODB_CONFIG_PATH in backend/.env to your local mongod.conf path.`
     );
   }
 
