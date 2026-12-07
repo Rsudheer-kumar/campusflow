@@ -37,7 +37,7 @@ router.post(
 router.get(
   '/',
   authenticate,
-  requireRoles(UserRole.ADMIN, UserRole.FACILITY_MANAGER, UserRole.DEPARTMENT_HEAD),
+  requireRoles(UserRole.ADMIN, UserRole.FACILITY_MANAGER, UserRole.DEPARTMENT_HEAD, UserRole.FACULTY),
   validateRequest({ query: validateListApprovalPoliciesQuery }),
   listApprovalPolicies
 );
@@ -46,7 +46,7 @@ router.get(
 router.get(
   '/:id',
   authenticate,
-  requireRoles(UserRole.ADMIN, UserRole.FACILITY_MANAGER, UserRole.DEPARTMENT_HEAD),
+  requireRoles(UserRole.ADMIN, UserRole.FACILITY_MANAGER, UserRole.DEPARTMENT_HEAD, UserRole.FACULTY),
   validateRequest({ params: validateMongoId('id') }),
   getApprovalPolicyById
 );

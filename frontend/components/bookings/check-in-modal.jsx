@@ -64,6 +64,8 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState(null);
   const [scannedFeedback, setScannedFeedback] = useState(null);
+  const [cameras, setCameras] = useState([]);
+  const [selectedCameraId, setSelectedCameraId] = useState("");
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const qrScannerRef = useRef(null);
@@ -160,12 +162,12 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
     const clean = String(code).trim();
     const expectedPlaque = `CAMPUSFLOW-DOOR:${resourceCode}:${resObj?._id || ""}`;
     if (clean !== expectedPlaque && clean !== resourceCode) {
-      stopCamera();
       setScannedResourceId("");
       setScannedFeedback(null);
-      setCameraError(`Scan the door plaque for ${resourceCode}.`);
+      setCameraError(`QR "${clean.slice(0, 24)}" does not match ${resourceCode}. Keep pointing at the ${resourceCode} door plaque.`);
       return;
     }
+    setCameraError(null);
     playBeep();
     setScannedResourceId(clean);
     setScannedFeedback({
@@ -176,7 +178,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
     stopCamera();
   }, [resourceCode, resObj?._id, stopCamera]);
 
-  const startCamera = useCallback(async () => {
+  const startCamera = useCallback(async (overrideCameraId) => {
     setCameraError(null);
     try {
       if (!navigator?.mediaDevices?.getUserMedia) {
@@ -187,6 +189,29 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
       }
 
       stopCamera();
+
+      // Enumerate available cameras so laptops with Windows Hello IR cameras don't pick a black IR feed
+      let preferred = overrideCameraId || selectedCameraId || "environment";
+      try {
+        const availableCameras = await QrScanner.listCameras(true);
+        setCameras(availableCameras);
+        if (!overrideCameraId && !selectedCameraId && availableCameras.length > 0) {
+          const nonIrCameras = availableCameras.filter(
+            (c) => !/\b(ir|infrared|depth|virtual)\b/i.test(c.label || "")
+          );
+          const rearCamera = nonIrCameras.find((c) =>
+            /\b(back|rear|environment)\b/i.test(c.label || "")
+          );
+          const picked = rearCamera || nonIrCameras[0] || availableCameras[0];
+          if (picked?.id) {
+            preferred = picked.id;
+            setSelectedCameraId(picked.id);
+          }
+        }
+      } catch {
+        // Fallback to default camera selection if enumeration is blocked
+      }
+
       const scanner = new QrScanner(
         videoRef.current,
         (result) => {
@@ -194,12 +219,16 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
           if (value) handleDetectedCode(value);
         },
         {
-          preferredCamera: "environment",
+          preferredCamera: preferred,
           returnDetailedScanResult: true,
+          maxScansPerSecond: 10,
         }
       );
       qrScannerRef.current = scanner;
       await scanner.start();
+      if (videoRef.current?.paused) {
+        await videoRef.current.play().catch(() => {});
+      }
       setIsCameraActive(true);
     } catch (err) {
       stopCamera();
@@ -208,7 +237,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
       );
       setIsCameraActive(false);
     }
-  }, [handleDetectedCode, stopCamera]);
+  }, [handleDetectedCode, selectedCameraId, stopCamera]);
 
   // Camera scanner uses qr-scanner so it works in browsers without BarcodeDetector.
   useEffect(() => {
@@ -559,12 +588,12 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
                     autoPlay
                     playsInline
                     muted
-                    className={`w-full h-full object-cover ${!isCameraActive ? "hidden" : "block"}`}
+                    className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-150 ${isCameraActive ? "opacity-100" : "opacity-0 pointer-events-none"}`}
                   />
 
                   {/* Camera inactive / overlay */}
                   {!isCameraActive && (
-                    <div className="p-6 text-center space-y-3">
+                    <div className="relative z-10 p-6 text-center space-y-3">
                       <div className="w-12 h-12 rounded-full bg-surface-2 mx-auto flex items-center justify-center text-muted">
                         <CameraOff className="h-6 w-6" />
                       </div>
@@ -574,7 +603,7 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
                           {cameraError || "Click below to turn on your camera and scan the room door plaque."}
                         </p>
                       </div>
-                      <Button size="sm" variant="primary" icon={<Camera className="h-4 w-4" />} onClick={startCamera}>
+                      <Button size="sm" variant="primary" icon={<Camera className="h-4 w-4" />} onClick={() => startCamera()}>
                         Start Camera Scan
                       </Button>
                     </div>
@@ -600,6 +629,35 @@ export function CheckInModal({ open, onClose, booking, onSuccess }) {
                     </div>
                   )}
                 </div>
+
+                {isCameraActive && cameraError && (
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{cameraError}</span>
+                  </div>
+                )}
+
+                {/* Camera selector if multiple cameras (e.g. IR vs Webcam) */}
+                {cameras.length > 1 && (
+                  <div className="flex items-center justify-between gap-2 bg-surface-2/60 px-2.5 py-2 rounded-lg border border-border text-xs">
+                    <span className="text-[11px] text-muted shrink-0">Camera source:</span>
+                    <select
+                      value={selectedCameraId}
+                      onChange={(e) => {
+                        const camId = e.target.value;
+                        setSelectedCameraId(camId);
+                        startCamera(camId);
+                      }}
+                      className="flex-1 min-w-0 h-7 px-2 rounded border border-border bg-surface text-[11px] text-foreground"
+                    >
+                      {cameras.map((cam, idx) => (
+                        <option key={cam.id || idx} value={cam.id}>
+                          {cam.label || `Camera ${idx + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {/* Instant Test Scan Shortcut inside Camera View */}
                 <div className="flex items-center justify-between gap-2 bg-surface-2/60 p-2.5 rounded-lg border border-border text-xs">

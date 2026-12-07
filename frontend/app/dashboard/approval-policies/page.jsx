@@ -68,7 +68,9 @@ export default function ApprovalPoliciesPage() {
     user?.roles?.includes("ADMIN") || user?.roles?.includes("FACILITY_MANAGER")
   );
   const isAuthorized = Boolean(
-    isPrivileged || user?.roles?.includes("DEPARTMENT_HEAD")
+    isPrivileged ||
+      user?.roles?.includes("DEPARTMENT_HEAD") ||
+      user?.roles?.includes("FACULTY")
   );
 
   const [policies, setPolicies] = useState([]);
@@ -97,7 +99,10 @@ export default function ApprovalPoliciesPage() {
 
   // Fetch Policies and Scoping Targets
   const fetchPolicies = useCallback(async () => {
-    if (!isAuthorized) return;
+    if (!isAuthorized) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setFetchError(null);
     try {
@@ -122,7 +127,10 @@ export default function ApprovalPoliciesPage() {
   }, [isAuthorized]);
 
   useEffect(() => {
-    if (!isAuthorized) return;
+    if (!isAuthorized) {
+      setIsLoading(false);
+      return;
+    }
     let ignore = false;
     Promise.all([
       api.approvalPolicies.list({ limit: 100 }),

@@ -73,6 +73,7 @@ function LoginForm() {
 
   // Register state
   const [regName, setRegName] = useState("");
+  const [regNameError, setRegNameError] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [regEmailError, setRegEmailError] = useState("");
   const [regPassword, setRegPassword] = useState("");
@@ -176,10 +177,16 @@ function LoginForm() {
   const handleRegister = async (e) => {
     e.preventDefault();
     if (isLoading) return;
-    if (!regName.trim() || !regEmail.trim() || !regPassword) {
+    const trimmedName = regName.trim();
+    if (!trimmedName || !regEmail.trim() || !regPassword) {
       setError("Name, email, and password are required.");
       return;
     }
+    if (!/^[A-Za-z][A-Za-z\s.'-]*$/.test(trimmedName) || trimmedName.length < 2) {
+      setRegNameError("Full name must start with an alphabet and contain only letters (no leading numbers or symbols like @, #).");
+      return;
+    }
+    setRegNameError("");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail.trim())) {
       setRegEmailError("Enter a complete email address, such as name@campusflow.edu.");
       return;
@@ -404,7 +411,16 @@ function LoginForm() {
                   required
                   placeholder="e.g. Jordan Smith"
                   value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setRegName(val);
+                    if (val.trim() && !/^[A-Za-z][A-Za-z\s.'-]*$/.test(val.trim())) {
+                      setRegNameError("Full name must start with an alphabet (A–Z) and contain only letters (no numbers or symbols like @, #).");
+                    } else {
+                      setRegNameError("");
+                    }
+                  }}
+                  error={regNameError}
                   disabled={isLoading}
                 />
               </div>

@@ -61,6 +61,7 @@ export default function AnalyticsPage() {
   useEffect(() => {
     let ignore = false;
     if (!isAuthorized) {
+      setIsLoading(false);
       return;
     }
     api.analytics

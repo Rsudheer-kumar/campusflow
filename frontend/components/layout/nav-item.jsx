@@ -13,7 +13,7 @@ export function NavItem({ item, onClick, className }) {
   return (
     <Link
       href={item.href}
-      prefetch={item.href === "/dashboard"}
+      prefetch={true}
       onClick={onClick}
       aria-current={isActive ? "page" : undefined}
       className={cn(

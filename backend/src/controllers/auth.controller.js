@@ -73,8 +73,19 @@ export const register = async (req, res, next) => {
   try {
     const { name, email, password, role, department } = req.body || {};
 
-    if (!name || typeof name !== 'string' || name.trim().length < 2) {
+    const trimmedName = typeof name === 'string' ? name.trim() : '';
+    if (trimmedName.length < 2) {
       sendError(res, 'VALIDATION_ERROR', 'Name must be at least 2 characters', 400);
+      return;
+    }
+
+    if (!/^[A-Za-z][A-Za-z\s.'-]*$/.test(trimmedName)) {
+      sendError(
+        res,
+        'VALIDATION_ERROR',
+        'Full name must start with an alphabet and contain only letters, spaces, dots, hyphens, or apostrophes',
+        400
+      );
       return;
     }
 
