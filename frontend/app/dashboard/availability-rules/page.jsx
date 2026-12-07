@@ -65,6 +65,7 @@ export default function AvailabilityRulesPage() {
   const [rules, setRules] = useState([]);
   const [isRuleModalOpen, setIsRuleModalOpen] = useState(false);
   const [editingRule, setEditingRule] = useState(null);
+  const [applyToAllFacilities, setApplyToAllFacilities] = useState(false);
   const [ruleForm, setRuleForm] = useState({
     resource: "",
     name: "Standard Academic Operating Hours",
@@ -169,6 +170,7 @@ export default function AvailabilityRulesPage() {
   // Operating Rule Handlers
   const handleOpenCreateRule = () => {
     setEditingRule(null);
+    setApplyToAllFacilities(false);
     setRuleForm({
       resource: resources[0]?._id || "",
       name: "Standard Academic Operating Hours",
@@ -179,13 +181,11 @@ export default function AvailabilityRulesPage() {
       maxAdvanceBookingDays: 14,
       effectiveFrom: "",
       effectiveTo: "",
-      windows: [
-        { dayOfWeek: "MONDAY", startTime: "08:00", endTime: "20:00" },
-        { dayOfWeek: "TUESDAY", startTime: "08:00", endTime: "20:00" },
-        { dayOfWeek: "WEDNESDAY", startTime: "08:00", endTime: "20:00" },
-        { dayOfWeek: "THURSDAY", startTime: "08:00", endTime: "20:00" },
-        { dayOfWeek: "FRIDAY", startTime: "08:00", endTime: "20:00" },
-      ],
+      windows: DAYS_OF_WEEK.map((dayOfWeek) => ({
+        dayOfWeek,
+        startTime: "08:00",
+        endTime: "19:00",
+      })),
     });
     setRuleModalError(null);
     setIsRuleModalOpen(true);
@@ -193,17 +193,23 @@ export default function AvailabilityRulesPage() {
 
   const handleOpenEditRule = (rule) => {
     setEditingRule(rule);
+    setApplyToAllFacilities(false);
+    const normalizedWindows = (rule.windows || []).map((w) =>
+      w.startTime === "00:00" && w.endTime === "24:00"
+        ? { ...w, startTime: "08:00", endTime: "19:00" }
+        : w
+    );
     setRuleForm({
       resource: typeof rule.resource === "object" ? rule.resource?._id : rule.resource,
       name: rule.name || "",
-      timezone: rule.timezone || "Asia/Kolkata",
+      timezone: !rule.timezone || rule.timezone === "UTC" ? "Asia/Kolkata" : rule.timezone,
       minDurationMinutes: rule.bookingPolicy?.minDurationMinutes || 30,
       maxDurationMinutes: rule.bookingPolicy?.maxDurationMinutes || 240,
       minLeadTimeMinutes: rule.bookingPolicy?.minLeadTimeMinutes || 0,
       maxAdvanceBookingDays: rule.bookingPolicy?.maxAdvanceBookingDays || 30,
       effectiveFrom: rule.effectiveFrom || "",
       effectiveTo: rule.effectiveTo || "",
-      windows: rule.windows || [],
+      windows: normalizedWindows,
     });
     setRuleModalError(null);
     setIsRuleModalOpen(true);
@@ -255,7 +261,24 @@ export default function AvailabilityRulesPage() {
     };
 
     try {
-      if (editingRule) {
+      if (applyToAllFacilities) {
+        const activeRuleByResource = new Map();
+        for (const r of rules) {
+          const rid = typeof r.resource === "object" ? r.resource?._id : r.resource;
+          if (rid && r.isActive !== false && !activeRuleByResource.has(rid)) {
+            activeRuleByResource.set(rid, r);
+          }
+        }
+        await Promise.all(
+          resources.map((resItem) => {
+            const existing = activeRuleByResource.get(resItem._id);
+            const targetPayload = { ...payload, resource: resItem._id };
+            return existing
+              ? api.availabilityRules.update(existing._id, targetPayload)
+              : api.availabilityRules.create(targetPayload);
+          })
+        );
+      } else if (editingRule) {
         await api.availabilityRules.update(editingRule._id, payload);
       } else {
         await api.availabilityRules.create(payload);
@@ -871,7 +894,8 @@ export default function AvailabilityRulesPage() {
               <Select
                 label="Target Resource Facility"
                 value={ruleForm.resource}
-                required
+                required={!applyToAllFacilities}
+                disabled={applyToAllFacilities}
                 options={resources.map((r) => ({
                   value: r._id,
                   label: `${r.name} (${r.code})`,
@@ -890,6 +914,18 @@ export default function AvailabilityRulesPage() {
                 }
               />
             </div>
+
+            <label className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-2/60 px-3 py-2 text-xs text-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={applyToAllFacilities}
+                onChange={(e) => setApplyToAllFacilities(e.target.checked)}
+                className="h-4 w-4 rounded border-border accent-primary"
+              />
+              <span>
+                <strong>Apply to all blocks &amp; facilities</strong> (updates operating hours for all {resources.length} campus rooms)
+              </span>
+            </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Select

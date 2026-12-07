@@ -87,10 +87,13 @@ export function AuthProvider({ children }) {
         setIsLoading(true);
         try {
             await api.auth.logout();
-            setUser(null);
-            setStoredAccessToken(null);
+        }
+        catch {
+            // Session already cleared or expired; proceed with local sign-out
         }
         finally {
+            setUser(null);
+            setStoredAccessToken(null);
             setIsLoading(false);
         }
     }, []);

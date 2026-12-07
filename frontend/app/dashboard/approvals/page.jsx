@@ -6,7 +6,7 @@ import { PageContainer, PageHeader } from "@/components/layout";
 import { Card, Badge, Button, Modal, Textarea, Skeleton, EmptyState, ErrorState } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn, resolveReservationTimezone } from "@/lib/utils";
 export default function ApprovalsPage() {
     const { user } = useAuth();
     const [items, setItems] = useState([]);
@@ -200,18 +200,30 @@ export default function ApprovalsPage() {
             {items.map((item) => {
                 const sDate = new Date(item.startAt);
                 const eDate = new Date(item.endAt);
+                const itemTz = item.timezone || item.resource?.timezone || resolveReservationTimezone(item.resource);
                 const formattedDate = new Intl.DateTimeFormat("en-US", {
                     weekday: "short",
                     month: "short",
                     day: "numeric",
                     year: "numeric",
-                    timeZone: "UTC",
+                    timeZone: itemTz,
                 }).format(sDate);
-                const startTimeStr = `${String(sDate.getUTCHours()).padStart(2, "0")}:${String(sDate.getUTCMinutes()).padStart(2, "0")} UTC`;
-                const endTimeStr = `${String(eDate.getUTCHours()).padStart(2, "0")}:${String(eDate.getUTCMinutes()).padStart(2, "0")} UTC`;
+                const startTimeStr = new Intl.DateTimeFormat("en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: false,
+                    timeZone: itemTz,
+                }).format(sDate);
+                const endTimeStr = new Intl.DateTimeFormat("en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: false,
+                    timeZone: itemTz,
+                }).format(eDate);
+                const isApprovalWindowClosed = eDate.getTime() <= currentTime;
                 const hasDeadline = Boolean(item.activeStepDeadline);
                 const deadlineDate = hasDeadline ? new Date(item.activeStepDeadline) : null;
-                const isOverdue = deadlineDate && currentTime > 0 ? deadlineDate.getTime() < currentTime : false;
+                const isOverdue = !isApprovalWindowClosed && deadlineDate && currentTime > 0 ? deadlineDate.getTime() < currentTime : false;
                 return (<Card key={item._id} className="p-5 border-border hover:border-border/80 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 bg-surface/90">
                   <div className="space-y-2">
                     {/* Role & Step Badge Header */}
@@ -237,7 +249,7 @@ export default function ApprovalsPage() {
                       <h3 className="text-base font-semibold text-foreground leading-snug">
                         {item.title}
                       </h3>
-                      {item.description && (<p className="text-xs text-muted line-clamp-1 mt-0.5">{item.description}</p>)}
+                      {item.description && (<p className="text-xs text-muted line-clamp-1 mt-0.5"><span className="font-medium text-foreground/80">Reason:</span> {item.description}</p>)}
                     </div>
 
                     {/* Requester & Facility Details */}
@@ -272,20 +284,29 @@ export default function ApprovalsPage() {
 
                   {/* Actions */}
                   <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
-                    <Button variant="danger" size="sm" icon={<XCircle className="h-4 w-4"/>} onClick={() => {
-                        setRejectReason("");
-                        setRejectError(null);
-                        setRejectItem(item);
-                    }}>
-                      Reject
-                    </Button>
-                    <Button variant="primary" size="sm" icon={<CheckCircle2 className="h-4 w-4"/>} onClick={() => {
-                        setApproveComment("");
-                        setApproveError(null);
-                        setApproveItem(item);
-                    }}>
-                      Approve
-                    </Button>
+                    {isApprovalWindowClosed ? (
+                      <div className="inline-flex items-center gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 px-3.5 py-2 text-xs font-semibold text-amber-950 dark:text-amber-200">
+                        <Clock className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                        <span>Approval Window Closed</span>
+                      </div>
+                    ) : (
+                      <>
+                        <Button variant="danger" size="sm" icon={<XCircle className="h-4 w-4"/>} onClick={() => {
+                            setRejectReason("");
+                            setRejectError(null);
+                            setRejectItem(item);
+                        }}>
+                          Reject
+                        </Button>
+                        <Button variant="primary" size="sm" icon={<CheckCircle2 className="h-4 w-4"/>} onClick={() => {
+                            setApproveComment("");
+                            setApproveError(null);
+                            setApproveItem(item);
+                        }}>
+                          Approve
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </Card>);
             })}

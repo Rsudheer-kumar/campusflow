@@ -23,11 +23,10 @@ import { UserRole } from '../models/user.model.js';
    ========================================================================== */
 export const availabilityRuleRouter = Router();
 
-// List rules
+// List rules (authenticated users can read active operating hours for calendar display)
 availabilityRuleRouter.get(
   '/',
   authenticate,
-  requireRoles(UserRole.ADMIN, UserRole.FACILITY_MANAGER),
   RuleAdminController.listAvailabilityRules
 );
 

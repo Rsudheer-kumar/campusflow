@@ -33,7 +33,7 @@ export const metadata = {
 export default function RootLayout({ children, }) {
     return (
       <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth" className={`${geistSans.variable} ${geistMono.variable} ${cormorant.variable} ${charm.variable} h-full antialiased`}>
-        <head>
+        <head suppressHydrationWarning>
           <script dangerouslySetInnerHTML={{ __html: `(() => {
             let theme;
             try { theme = localStorage.getItem("theme"); } catch {}

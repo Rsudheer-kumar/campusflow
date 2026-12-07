@@ -69,8 +69,112 @@ function isEvent(entry) {
   return /\b(event|seminar)\b/i.test(entry.courseTitle);
 }
 
+const WEEKDAY_NAMES = [
+  "SUNDAY",
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+];
+
+function timeToMinutes(hhmm) {
+  if (!hhmm || typeof hhmm !== "string") return 0;
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+function getZonedDateAndMinutes(dateObj, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timeZone || "UTC",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(dateObj);
+  const map = {};
+  for (const p of parts) {
+    map[p.type] = p.value;
+  }
+  const hour = Number(map.hour === "24" ? 0 : map.hour);
+  const minute = Number(map.minute || 0);
+  const dateString = `${map.year}-${map.month}-${map.day}`;
+  const weekdayMap = {
+    Sun: "SUNDAY",
+    Mon: "MONDAY",
+    Tue: "TUESDAY",
+    Wed: "WEDNESDAY",
+    Thu: "THURSDAY",
+    Fri: "FRIDAY",
+    Sat: "SATURDAY",
+  };
+  return {
+    dateString,
+    dayOfWeek: weekdayMap[map.weekday] || WEEKDAY_NAMES[dateObj.getUTCDay()],
+    minutes: hour * 60 + minute,
+  };
+}
+
+function getActiveRuleForResourceDate(rules, resourceId, startUtc) {
+  if (!Array.isArray(rules) || rules.length === 0 || !resourceId) return null;
+  const matching = rules.filter((r) => {
+    const rid = typeof r.resource === "object" ? r.resource?._id : r.resource;
+    return rid === resourceId && r.isActive !== false;
+  });
+  for (const rule of matching) {
+    const { dateString } = getZonedDateAndMinutes(startUtc, rule.timezone || "UTC");
+    if (rule.effectiveFrom && rule.effectiveFrom > dateString) continue;
+    if (rule.effectiveTo && rule.effectiveTo < dateString) continue;
+    return rule;
+  }
+  return null;
+}
+
+function isWithinOperatingHours(rule, startUtc, endUtc, nowMs) {
+  if (!rule) return true;
+  const tz = rule.timezone || "UTC";
+  const startInfo = getZonedDateAndMinutes(startUtc, tz);
+  const endInfo = getZonedDateAndMinutes(endUtc, tz);
+
+  // Check booking policy bounds
+  const policy = rule.bookingPolicy;
+  if (policy) {
+    const durationMin = Math.round((endUtc.getTime() - startUtc.getTime()) / 60000);
+    if (policy.minDurationMinutes && durationMin < policy.minDurationMinutes) return false;
+    if (policy.maxDurationMinutes && durationMin > policy.maxDurationMinutes) return false;
+    if (policy.minLeadTimeMinutes && startUtc.getTime() - nowMs < policy.minLeadTimeMinutes * 60000) {
+      return false;
+    }
+    if (policy.maxAdvanceBookingDays) {
+      const todayInTz = getZonedDateAndMinutes(new Date(nowMs), tz).dateString;
+      const maxDate = new Date(`${todayInTz}T00:00:00Z`);
+      maxDate.setUTCDate(maxDate.getUTCDate() + policy.maxAdvanceBookingDays);
+      if (startInfo.dateString > maxDate.toISOString().slice(0, 10)) return false;
+    }
+  }
+
+  const windows = (rule.windows || []).filter((w) => w.dayOfWeek === startInfo.dayOfWeek);
+  if (windows.length === 0) return false;
+
+  const startMin = startInfo.minutes;
+  let endMin = endInfo.minutes;
+  if (endInfo.dateString > startInfo.dateString && endMin === 0) {
+    endMin = 1440;
+  } else if (endInfo.dateString !== startInfo.dateString) {
+    return false;
+  }
+
+  return windows.some(
+    (w) => timeToMinutes(w.startTime) <= startMin && endMin <= timeToMinutes(w.endTime)
+  );
+}
+
 function CalendarView() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const isAdmin = user?.roles?.includes("ADMIN") || user?.role === "ADMIN";
   const isStudent = Boolean(
     user?.roles?.includes("STUDENT") &&
@@ -107,6 +211,7 @@ function CalendarView() {
   const [selectedBlock, setSelectedBlock] = useState("ALL");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [holidays, setHolidays] = useState([]);
+  const [availabilityRules, setAvailabilityRules] = useState([]);
   const [holidayRevision, setHolidayRevision] = useState(0);
   useEffect(() => {
     let active = true;
@@ -344,7 +449,7 @@ function CalendarView() {
   // 2. Fetch Timetable Entries, Bookings, and Holidays for the visible range
   const loadScheduleData = useCallback(
     async (forceRefresh = false) => {
-      if (!selectedResourceId) return;
+      if (!selectedResourceId || authLoading || !user) return;
 
       const request = ++scheduleRequest.current;
       setScheduleError(false);
@@ -362,7 +467,7 @@ function CalendarView() {
       }
 
       try {
-        const [ttRes, bkRes] = await Promise.all([
+        const [ttRes, bkRes, rulesRes] = await Promise.all([
           api.timetables.list({
             resourceId: selectedResourceId,
             startAt,
@@ -374,9 +479,13 @@ function CalendarView() {
             endAt,
             limit: 100,
           }),
+          api.availabilityRules.list({ isActive: true }).catch(() => ({ rules: [] })),
         ]);
 
         if (request !== scheduleRequest.current) return;
+        if (Array.isArray(rulesRes?.rules)) {
+          setAvailabilityRules(rulesRes.rules);
+        }
         const newTimetables = ttRes.entries || [];
         const scheduleBookings = [...bkRes.bookings];
         for (let page = 2; page <= bkRes.totalPages; page++) {
@@ -398,7 +507,9 @@ function CalendarView() {
       } catch (err) {
         if (request !== scheduleRequest.current) return;
         setScheduleError(true);
-        console.error("Failed to load schedule data", err);
+        if (err?.status !== 401) {
+          console.error("Failed to load schedule data", err);
+        }
       } finally {
         if (request === scheduleRequest.current) {
           setIsLoading(false);
@@ -406,16 +517,16 @@ function CalendarView() {
         }
       }
     },
-    [selectedResourceId, visibleRange, viewMode]
+    [selectedResourceId, visibleRange, viewMode, authLoading, user]
   );
 
   useEffect(() => {
-    if (!selectedResourceId) return;
+    if (!selectedResourceId || authLoading || !user) return;
     loadScheduleData();
-  }, [selectedResourceId, visibleRange, loadScheduleData]);
+  }, [selectedResourceId, visibleRange, authLoading, user, loadScheduleData]);
 
   useEffect(() => {
-    if (!selectedResourceId) return;
+    if (!selectedResourceId || authLoading || !user) return;
     const refresh = () => { if (!document.hidden) loadScheduleData(); };
     const timer = window.setInterval(refresh, 30_000);
     window.addEventListener("focus", refresh);
@@ -423,7 +534,7 @@ function CalendarView() {
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [selectedResourceId, loadScheduleData]);
+  }, [selectedResourceId, authLoading, user, loadScheduleData]);
 
   // Date Navigation Handlers
   const handlePrev = () => {
@@ -621,7 +732,10 @@ function CalendarView() {
       const hasBk = dayBk.some((bk) => !["NO_SHOW", "COMPLETED"].includes(bookingStatusAt(bk, nowMs)) && new Date(bk.startAt) < slotEndUtc && new Date(bk.endAt) > slotStartUtc);
       if (hasTt || hasBk) bookedHours++;
       else if (!holiday && !isMaintenance && slotEndUtc.getTime() > nowMs) {
-        availableHours++;
+        const activeRule = getActiveRuleForResourceDate(availabilityRules, activeResource?._id, slotStartUtc);
+        if (isWithinOperatingHours(activeRule, slotStartUtc, slotEndUtc, nowMs)) {
+          availableHours++;
+        }
       }
     }
 
@@ -1259,6 +1373,8 @@ function CalendarView() {
                                 ) ?? null;
                               const matchingHoliday = getHolidayForDate(dayDateStr);
                               const isMaintenanceFacility = activeResource?.status === "MAINTENANCE";
+                              const cellRule = getActiveRuleForResourceDate(availabilityRules, activeResource?._id, slotStartUtc);
+                              const isClosedHour = !isWithinOperatingHours(cellRule, slotStartUtc, slotEndUtc, nowMs);
 
                               return (
                                 <div
@@ -1270,6 +1386,8 @@ function CalendarView() {
                                       ? "bg-red-500/5 cursor-pointer hover:bg-red-500/10"
                                       : matchingHoliday && !matchingTt && !matchingBk
                                       ? "bg-amber-500/10 cursor-pointer"
+                                      : isClosedHour && !matchingTt && !matchingBk
+                                      ? "bg-surface-2/60 opacity-60 cursor-not-allowed"
                                       : isPastCell && !matchingTt && !matchingBk
                                       ? "opacity-65 cursor-not-allowed"
                                       : !matchingTt && !matchingBk
@@ -1290,7 +1408,7 @@ function CalendarView() {
                                         reason: matchingHoliday.reason || "Official Institutional Campus Holiday",
                                         scope: matchingHoliday.scope || "CAMPUS_WIDE",
                                       });
-                                    } else if (!isPastCell) {
+                                    } else if (!isPastCell && !isClosedHour) {
                                       handleOpenBooking(dayDate, hour);
                                     }
                                   }}
@@ -1498,6 +1616,8 @@ function CalendarView() {
                         if (!activeResource || scheduleError || activeResource.status === "MAINTENANCE" || hour + bookingDuration > 20) return false;
                         const start = localToUtc(selectedDateStr, `${String(hour).padStart(2, "0")}:00`, facilityTz);
                         const end = localToUtc(selectedDateStr, `${String(hour + bookingDuration).padStart(2, "0")}:00`, facilityTz);
+                        const dayRule = getActiveRuleForResourceDate(availabilityRules, activeResource?._id, start);
+                        if (!isWithinOperatingHours(dayRule, start, end, nowMs)) return false;
                         return start.getTime() > nowMs && ![...timetables, ...bookings.filter(b => ["PENDING", "CONFIRMED", "CHECKED_IN"].includes(bookingStatusAt(b, nowMs)))].some((entry) => new Date(entry.startAt) < end && new Date(entry.endAt) > start);
                       };
                       const valid = selectedHour !== null && available(selectedHour);

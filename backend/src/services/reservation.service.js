@@ -429,6 +429,12 @@ export class ReservationService {
           );
         }
 
+        if (new Date(reservation.endAt).getTime() <= Date.now()) {
+          throw new ConflictError(
+            'Approval window closed: reservation date and time have already passed.'
+          );
+        }
+
         const activeOrder = reservation.currentStepOrder;
         if (!activeOrder) {
           throw new ConflictError('Reservation does not have an active approval step');
@@ -630,6 +636,12 @@ export class ReservationService {
         if (reservation.status !== ReservationStatus.PENDING) {
           throw new ConflictError(
             `Cannot reject reservation with status "${reservation.status}". Reservation must be in PENDING state.`
+          );
+        }
+
+        if (new Date(reservation.endAt).getTime() <= Date.now()) {
+          throw new ConflictError(
+            'Approval window closed: reservation date and time have already passed.'
           );
         }
 

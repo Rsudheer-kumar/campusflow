@@ -139,6 +139,8 @@ async function request(endpoint, options = {}, retryCount = 0) {
         const refreshData = await executeTokenRefresh();
         if (refreshData?.accessToken) {
             token = refreshData.accessToken;
+        } else if (lastRefreshStatus === 401) {
+            throw new ApiError("Session expired. Please log in again.", "UNAUTHORIZED", 401);
         }
     }
 
@@ -231,6 +233,11 @@ export const api = {
         logout: async () => {
             try {
                 await request("/auth/logout", { method: "POST" });
+            }
+            catch (err) {
+                if (err?.status !== 401) {
+                    console.warn("Logout request failed:", err);
+                }
             }
             finally {
                 setStoredAccessToken(null);

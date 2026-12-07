@@ -442,8 +442,8 @@ async function seedDatabase() {
     for (const [_code, resId] of Object.entries(resourceMap)) {
       const windows = allDays.map((day) => ({
         dayOfWeek: day,
-        startTime: '00:00',
-        endTime: '24:00',
+        startTime: '08:00',
+        endTime: '19:00',
       }));
 
       await AvailabilityRule.findOneAndUpdate(
@@ -452,7 +452,7 @@ async function seedDatabase() {
           $set: {
             resource: resId,
             name: 'Standard Campus Hours',
-            timezone: 'UTC',
+            timezone: 'Asia/Kolkata',
             windows,
             bookingPolicy: {
               minDurationMinutes: 30,

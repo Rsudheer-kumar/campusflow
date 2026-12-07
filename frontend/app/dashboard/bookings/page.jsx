@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
-import { CalendarCheck, Plus, Clock, Building2, Calendar, AlertCircle, QrCode, LogOut, ShieldCheck, CheckCircle2, DoorClosed } from "lucide-react";
+import { CalendarCheck, Plus, Clock, Building2, Calendar, AlertCircle, QrCode, LogOut, ShieldCheck, CheckCircle2, DoorClosed, Eye } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout";
 import { Card, Badge, Button, Modal, Textarea, Skeleton, EmptyState } from "@/components/ui";
 import { CheckInModal } from "@/components/bookings/check-in-modal";
@@ -180,6 +180,17 @@ export default function BookingsPage() {
                 }).format(eDate);
 
                 // Only allow cancellation and check-in for upcoming/active sessions
+                const isApprovalWindowClosed = booking.status === "PENDING" && isPast;
+                const pendingStepRole =
+                    booking.currentApproverRole ||
+                    booking.approvalChain?.find((s) => s.stepOrder === booking.currentStepOrder)?.approverRole ||
+                    booking.approvalChain?.find((s) => s.status === "PENDING")?.approverRole;
+                const noResponseLabel =
+                    pendingStepRole === "DEPARTMENT_HEAD" || pendingStepRole === "ADMIN" || pendingStepRole === "HOD"
+                        ? "No response from HOD"
+                        : pendingStepRole === "FACULTY"
+                            ? "No response from Faculty"
+                            : "No response from approver";
                 const isCancelable = (displayStatus === "CONFIRMED" || displayStatus === "PENDING") && !isPast;
                 const canCheckIn = displayStatus === "CONFIRMED" && !isPast;
                 const canCheckout = booking.status === "CHECKED_IN" && !isPast;
@@ -254,7 +265,7 @@ export default function BookingsPage() {
                         {booking.title}
                       </h3>
                       {booking.description && (<p className="text-xs text-muted line-clamp-1 mt-0.5">
-                          {booking.description}
+                          <span className="font-medium text-foreground/80">Reason:</span> {booking.description}
                         </p>)}
                     </div>
 
@@ -331,9 +342,23 @@ export default function BookingsPage() {
                         {completionLabel(booking)}
                       </span>)}
 
+                    {isApprovalWindowClosed && (
+                      <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 px-3.5 py-2 text-left">
+                        <Clock className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5"/>
+                        <div className="leading-tight">
+                          <div className="text-xs font-semibold text-amber-950 dark:text-amber-200">
+                            Approval Window Closed
+                          </div>
+                          <div className="text-[11px] text-amber-800/90 dark:text-amber-300/80 mt-0.5">
+                            {noResponseLabel}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     {resObj && (<Link href={`/dashboard/calendar?resourceId=${resObj._id}&date=${booking.startAt}`}>
-                        <Button variant="ghost" size="sm">
-                          View on Calendar
+                        <Button variant={isApprovalWindowClosed ? "outline" : "ghost"} size="sm" icon={isApprovalWindowClosed ? <Eye className="h-4 w-4"/> : undefined}>
+                          {isApprovalWindowClosed ? "View" : "View on Calendar"}
                         </Button>
                       </Link>)}
 
